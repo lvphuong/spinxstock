@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.xlsx binary
+# Generated contract artifacts: keep diffs readable, mark as generated
+contracts/schema/*.json linguist-generated=true
+frontend-rust/src/ipc/generated/** linguist-generated=true

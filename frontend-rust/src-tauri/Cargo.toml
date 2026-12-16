@@ -1,0 +1,60 @@
+[package]
+name = "spinxstock"
+version = "0.1.0"
+description = "spinxstock: phân tích cơ bản cổ phiếu Việt Nam (Tauri core)"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name (cargo issue #8519 on Windows).
+name = "spinxstock_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Integration test that spawns the real Python sidecar through `uv run`.
+sidecar-it = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.2", features = ["process", "io-util", "time", "sync", "macros", "rt-multi-thread"] }
+eventsource-stream = "0.2.3"
+futures-util = "0.3.34"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.45"
+tracing-appender = "0.2.6"
+bytes = "1.12.2"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt", "json"] }
+chrono = { version = "0.4.46", features = ["serde"] }
+typify = "0.10.1"
+rand = "0.10.5"
+keyring = { version = "3.6.3", features = ["windows-native"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream"] }
+regress = "0.12.0"
+
+# Keep debug builds small (the project drive has limited free space):
+# line tables for our crate (readable backtraces), no debuginfo for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

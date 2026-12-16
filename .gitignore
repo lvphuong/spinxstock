@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+backend-python/build/
+backend-python/dist/
+
+# --- Node / frontend ---
+node_modules/
+frontend-rust/dist/
+*.tsbuildinfo
+
+# --- Rust / Tauri ---
+target/
+frontend-rust/src-tauri/gen/schemas/
+frontend-rust/src-tauri/binaries/
+
+# --- App data & secrets (never commit) ---
+.env
+.env.*
+*.sqlite
+*.sqlite-journal
+/data/
+/logs/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Downloaded sample documents (fetched by spinx_backend.tools.fetch_samples)
+/samples/
