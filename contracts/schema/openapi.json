@@ -1,6 +1,85 @@
 {
   "components": {
     "schemas": {
+      "AccountingRegime": {
+        "description": "Which template family a statement follows; drives line-item mapping.",
+        "enum": [
+          "TT200_2014",
+          "TT99_2025",
+          "BANK_SBV",
+          "SECURITIES_TT334",
+          "INSURANCE",
+          "UNKNOWN"
+        ],
+        "title": "AccountingRegime",
+        "type": "string"
+      },
+      "ApiSource": {
+        "additionalProperties": false,
+        "description": "A value fetched from a market-data provider.",
+        "properties": {
+          "dataset": {
+            "description": "Tập dữ liệu, ví dụ 'income_statement'.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "api",
+            "default": "api",
+            "title": "Kind",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Params",
+            "type": "object"
+          },
+          "provider": {
+            "description": "Tên adapter, ví dụ 'dnse'.",
+            "title": "Provider",
+            "type": "string"
+          },
+          "upstream": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nguồn gốc phía sau adapter: KBS, VCI...",
+            "title": "Upstream"
+          }
+        },
+        "required": [
+          "kind",
+          "provider",
+          "dataset",
+          "upstream",
+          "fetched_at",
+          "params"
+        ],
+        "title": "ApiSource",
+        "type": "object"
+      },
+      "AuditStatus": {
+        "enum": [
+          "audited",
+          "reviewed",
+          "unaudited",
+          "unknown"
+        ],
+        "title": "AuditStatus",
+        "type": "string"
+      },
       "Capabilities": {
         "additionalProperties": false,
         "properties": {
@@ -40,6 +119,683 @@
           "run_kinds"
         ],
         "title": "Capabilities",
+        "type": "object"
+      },
+      "Citation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Được tham chiếu trong markdown dưới dạng [^c1].",
+            "pattern": "^c\\d+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "discriminator": {
+              "mapping": {
+                "api": "#/components/schemas/ApiSource",
+                "computed": "#/components/schemas/ComputedSource",
+                "document": "#/components/schemas/DocumentSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentSource"
+              },
+              {
+                "$ref": "#/components/schemas/ApiSource"
+              },
+              {
+                "$ref": "#/components/schemas/ComputedSource"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "id",
+          "source"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "CompanyProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "exchange": {
+            "$ref": "#/components/schemas/Exchange"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "name_vi": {
+            "title": "Name Vi",
+            "type": "string"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/AccountingRegime",
+            "default": "UNKNOWN",
+            "description": "Mẫu BCTC doanh nghiệp áp dụng (doanh nghiệp / ngân hàng / chứng khoán...)."
+          },
+          "shares_outstanding": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Outstanding"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "name_vi",
+          "exchange",
+          "industry",
+          "regime",
+          "shares_outstanding",
+          "sources"
+        ],
+        "title": "CompanyProfile",
+        "type": "object"
+      },
+      "ComputedSource": {
+        "additionalProperties": false,
+        "description": "A value computed by the analytics engine from other facts (never by the LLM).",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "formula_id": {
+            "description": "Mã công thức trong engine, ví dụ 'ratio.roe_ttm'.",
+            "title": "Formula Id",
+            "type": "string"
+          },
+          "input_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Input Fact Ids",
+            "type": "array"
+          },
+          "kind": {
+            "const": "computed",
+            "default": "computed",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "formula_id",
+          "input_fact_ids",
+          "description"
+        ],
+        "title": "ComputedSource",
+        "type": "object"
+      },
+      "DocumentDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "index": {
+            "$ref": "#/components/schemas/DocumentIndexStatus"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DocumentMeta"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meta",
+          "index",
+          "warnings",
+          "facts"
+        ],
+        "title": "DocumentDetail",
+        "type": "object"
+      },
+      "DocumentIndexStatus": {
+        "additionalProperties": false,
+        "description": "Full-text search index of one document (Phase 3 RAG).",
+        "properties": {
+          "chunks": {
+            "description": "Số đoạn văn đã chia; 0 = chưa có chỉ mục.",
+            "minimum": 0.0,
+            "title": "Chunks",
+            "type": "integer"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "model_id embedding hiện tại; null = chỉ tìm theo từ khoá.",
+            "title": "Embedding Model"
+          },
+          "vectors": {
+            "description": "Số đoạn đã có vector của model embedding hiện tại.",
+            "minimum": 0.0,
+            "title": "Vectors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunks",
+          "vectors",
+          "embedding_model"
+        ],
+        "title": "DocumentIndexStatus",
+        "type": "object"
+      },
+      "DocumentIngestRequest": {
+        "additionalProperties": false,
+        "description": "Ingest a local file (the Rust core passes the path the user picked).",
+        "properties": {
+          "full_scan": {
+            "default": false,
+            "description": "Đọc hết tài liệu thay vì dừng sau các bảng BCTC.",
+            "title": "Full Scan",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Đường dẫn tuyệt đối tới file PDF/Excel.",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mã cổ phiếu; bỏ trống thì đoán từ tên file.",
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "DocumentIngestRequest",
+        "type": "object"
+      },
+      "DocumentListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "fact_count": {
+            "minimum": 0.0,
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "index": {
+            "$ref": "#/components/schemas/DocumentIndexStatus"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DocumentMeta"
+          }
+        },
+        "required": [
+          "meta",
+          "index",
+          "fact_count"
+        ],
+        "title": "DocumentListItem",
+        "type": "object"
+      },
+      "DocumentMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_status": {
+            "$ref": "#/components/schemas/AuditStatus",
+            "default": "unknown"
+          },
+          "doc_type": {
+            "$ref": "#/components/schemas/DocumentType",
+            "default": "other"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "ingest_status": {
+            "$ref": "#/components/schemas/IngestStatus",
+            "default": "pending"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "page_quality": {
+            "$ref": "#/components/schemas/PageQualitySummary"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+                "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/AccountingRegime",
+            "default": "UNKNOWN"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size_bytes": {
+            "minimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file_name",
+          "mime_type",
+          "size_bytes",
+          "page_count",
+          "doc_type",
+          "ticker",
+          "period",
+          "scope",
+          "audit_status",
+          "regime",
+          "ingest_status",
+          "page_quality",
+          "uploaded_at",
+          "error"
+        ],
+        "title": "DocumentMeta",
+        "type": "object"
+      },
+      "DocumentSource": {
+        "additionalProperties": false,
+        "description": "A value read from an uploaded document (BCTC PDF/Excel, annual report, AGM resolution).",
+        "properties": {
+          "cell": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vị trí ô, ví dụ 'Mã số 270 / Số cuối kỳ'.",
+            "title": "Cell"
+          },
+          "document_id": {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "kind": {
+            "const": "document",
+            "default": "document",
+            "title": "Kind",
+            "type": "string"
+          },
+          "page": {
+            "description": "Trang vật lý trong file, đếm từ 1.",
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+                "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "printed_page": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Số trang in trên báo cáo, nếu khác.",
+            "title": "Printed Page"
+          },
+          "table_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Id"
+          }
+        },
+        "required": [
+          "kind",
+          "document_id",
+          "file_name",
+          "period",
+          "page",
+          "printed_page",
+          "table_id",
+          "cell",
+          "excerpt"
+        ],
+        "title": "DocumentSource",
+        "type": "object"
+      },
+      "DocumentType": {
+        "enum": [
+          "bctc_quarterly",
+          "bctc_semiannual",
+          "bctc_annual",
+          "annual_report",
+          "agm_resolution",
+          "other"
+        ],
+        "title": "DocumentType",
+        "type": "string"
+      },
+      "EditableSettings-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "embeddings": {
+            "$ref": "#/components/schemas/EmbeddingSettings-Input"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LLMSettings-Input"
+          },
+          "market": {
+            "$ref": "#/components/schemas/MarketSettings-Input"
+          },
+          "rag": {
+            "$ref": "#/components/schemas/RagSettings-Input"
+          }
+        },
+        "required": [
+          "llm",
+          "embeddings",
+          "rag",
+          "market"
+        ],
+        "title": "EditableSettings",
+        "type": "object"
+      },
+      "EditableSettings-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "embeddings": {
+            "$ref": "#/components/schemas/EmbeddingSettings-Output"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LLMSettings-Output"
+          },
+          "market": {
+            "$ref": "#/components/schemas/MarketSettings-Output"
+          },
+          "rag": {
+            "$ref": "#/components/schemas/RagSettings-Output"
+          }
+        },
+        "required": [
+          "llm",
+          "embeddings",
+          "rag",
+          "market"
+        ],
+        "title": "EditableSettings",
+        "type": "object"
+      },
+      "EmbeddingSettings-Input": {
+        "properties": {
+          "api_dim": {
+            "default": 1024,
+            "description": "output_dimension của Voyage: 256/512/1024/2048.",
+            "title": "Api Dim",
+            "type": "integer"
+          },
+          "api_model": {
+            "default": "voyage-4",
+            "title": "Api Model",
+            "type": "string"
+          },
+          "api_provider": {
+            "const": "voyage",
+            "default": "voyage",
+            "title": "Api Provider",
+            "type": "string"
+          },
+          "local_base_url": {
+            "default": "http://127.0.0.1:11434",
+            "title": "Local Base Url",
+            "type": "string"
+          },
+          "local_model": {
+            "default": "bge-m3",
+            "description": "Model embedding trong Ollama.",
+            "title": "Local Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "local",
+            "enum": [
+              "local",
+              "api"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "title": "EmbeddingSettings",
+        "type": "object"
+      },
+      "EmbeddingSettings-Output": {
+        "properties": {
+          "api_dim": {
+            "default": 1024,
+            "description": "output_dimension của Voyage: 256/512/1024/2048.",
+            "title": "Api Dim",
+            "type": "integer"
+          },
+          "api_model": {
+            "default": "voyage-4",
+            "title": "Api Model",
+            "type": "string"
+          },
+          "api_provider": {
+            "const": "voyage",
+            "default": "voyage",
+            "title": "Api Provider",
+            "type": "string"
+          },
+          "local_base_url": {
+            "default": "http://127.0.0.1:11434",
+            "title": "Local Base Url",
+            "type": "string"
+          },
+          "local_model": {
+            "default": "bge-m3",
+            "description": "Model embedding trong Ollama.",
+            "title": "Local Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "local",
+            "enum": [
+              "local",
+              "api"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "local_base_url",
+          "local_model",
+          "api_provider",
+          "api_model",
+          "api_dim"
+        ],
+        "title": "EmbeddingSettings",
         "type": "object"
       },
       "ErrorBody": {
@@ -99,6 +855,340 @@
         "title": "ErrorCode",
         "type": "string"
       },
+      "Exchange": {
+        "enum": [
+          "HOSE",
+          "HNX",
+          "UPCOM"
+        ],
+        "title": "Exchange",
+        "type": "string"
+      },
+      "FinancialFact": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line_item": {
+            "$ref": "#/components/schemas/LineItem"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chuỗi gốc, VD '(1.234.567)'.",
+            "title": "Original Text"
+          },
+          "original_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Đơn vị gốc, VD 'triệu đồng'.",
+            "title": "Original Unit"
+          },
+          "period": {
+            "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+            "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+            "title": "Period",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/AccountingRegime"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportScope"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "statement_type": {
+            "$ref": "#/components/schemas/StatementType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "validation_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Notes",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null khi status = missing.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "ticker",
+          "period",
+          "period_end",
+          "statement_type",
+          "scope",
+          "regime",
+          "line_item",
+          "value",
+          "unit",
+          "original_unit",
+          "original_text",
+          "status",
+          "sources",
+          "validation_notes"
+        ],
+        "title": "FinancialFact",
+        "type": "object"
+      },
+      "FinancialsView": {
+        "additionalProperties": false,
+        "description": "The chosen fact per (line, period) across all ingested documents of one ticker.",
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportScope"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "scope",
+          "facts"
+        ],
+        "title": "FinancialsView",
+        "type": "object"
+      },
+      "ForeignTradingDay": {
+        "additionalProperties": false,
+        "description": "Foreign investors' matched trading in one session (order-matching board), end of day.",
+        "properties": {
+          "buy_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị mua khớp lệnh, VND; null khi không xác định được đơn vị của nguồn.",
+            "title": "Buy Value"
+          },
+          "buy_volume": {
+            "minimum": 0.0,
+            "title": "Buy Volume",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "net_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị mua ròng (âm: bán ròng), VND.",
+            "title": "Net Value"
+          },
+          "net_volume": {
+            "description": "Mua ròng (âm: bán ròng), cổ phiếu.",
+            "title": "Net Volume",
+            "type": "integer"
+          },
+          "room_remaining": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Khối lượng nhà đầu tư nước ngoài còn được mua.",
+            "title": "Room Remaining"
+          },
+          "sell_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị bán khớp lệnh, VND.",
+            "title": "Sell Value"
+          },
+          "sell_volume": {
+            "minimum": 0.0,
+            "title": "Sell Volume",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "date",
+          "buy_volume",
+          "sell_volume",
+          "buy_value",
+          "sell_value",
+          "net_volume",
+          "net_value",
+          "room_remaining",
+          "sources"
+        ],
+        "title": "ForeignTradingDay",
+        "type": "object"
+      },
+      "GroundingCheck": {
+        "additionalProperties": false,
+        "description": "Result of matching every number in the report against tool outputs.",
+        "properties": {
+          "checked_numbers": {
+            "minimum": 0.0,
+            "title": "Checked Numbers",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "unmatched": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmatched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_numbers",
+          "unmatched",
+          "passed"
+        ],
+        "title": "GroundingCheck",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -153,6 +1243,1017 @@
         "title": "HealthStatus",
         "type": "string"
       },
+      "IngestStatus": {
+        "enum": [
+          "pending",
+          "parsing",
+          "extracting",
+          "indexing",
+          "done",
+          "needs_review",
+          "failed"
+        ],
+        "title": "IngestStatus",
+        "type": "string"
+      },
+      "JsonValue": {},
+      "LLMSettings-Input": {
+        "properties": {
+          "effort": {
+            "default": "high",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "title": "Effort",
+            "type": "string"
+          },
+          "fallbacks": {
+            "default": true,
+            "description": "Anthropic: khi model từ chối vì chính sách an toàn, máy chủ chạy lại trên model dự phòng mặc định (server-side fallback).",
+            "title": "Fallbacks",
+            "type": "boolean"
+          },
+          "local_base_url": {
+            "default": "http://127.0.0.1:11434",
+            "description": "Endpoint Ollama trên máy, dùng khi provider = local.",
+            "title": "Local Base Url",
+            "type": "string"
+          },
+          "local_model": {
+            "default": "qwen3:14b",
+            "description": "Model Ollama hỗ trợ tool calling, dùng khi provider = local.",
+            "title": "Local Model",
+            "type": "string"
+          },
+          "local_num_ctx": {
+            "default": 32768,
+            "description": "Cửa sổ ngữ cảnh cho model cục bộ (Ollama num_ctx).",
+            "minimum": 4096.0,
+            "title": "Local Num Ctx",
+            "type": "integer"
+          },
+          "max_agent_turns": {
+            "default": 24,
+            "description": "Số lượt gọi model tối đa.",
+            "maximum": 100.0,
+            "minimum": 2.0,
+            "title": "Max Agent Turns",
+            "type": "integer"
+          },
+          "max_tokens": {
+            "default": 64000,
+            "minimum": 1024.0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "default": "claude-opus-5-5",
+            "description": "Model khi provider = anthropic.",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "anthropic",
+            "enum": [
+              "anthropic",
+              "local"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "title": "LLMSettings",
+        "type": "object"
+      },
+      "LLMSettings-Output": {
+        "properties": {
+          "effort": {
+            "default": "high",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "title": "Effort",
+            "type": "string"
+          },
+          "fallbacks": {
+            "default": true,
+            "description": "Anthropic: khi model từ chối vì chính sách an toàn, máy chủ chạy lại trên model dự phòng mặc định (server-side fallback).",
+            "title": "Fallbacks",
+            "type": "boolean"
+          },
+          "local_base_url": {
+            "default": "http://127.0.0.1:11434",
+            "description": "Endpoint Ollama trên máy, dùng khi provider = local.",
+            "title": "Local Base Url",
+            "type": "string"
+          },
+          "local_model": {
+            "default": "qwen3:14b",
+            "description": "Model Ollama hỗ trợ tool calling, dùng khi provider = local.",
+            "title": "Local Model",
+            "type": "string"
+          },
+          "local_num_ctx": {
+            "default": 32768,
+            "description": "Cửa sổ ngữ cảnh cho model cục bộ (Ollama num_ctx).",
+            "minimum": 4096.0,
+            "title": "Local Num Ctx",
+            "type": "integer"
+          },
+          "max_agent_turns": {
+            "default": 24,
+            "description": "Số lượt gọi model tối đa.",
+            "maximum": 100.0,
+            "minimum": 2.0,
+            "title": "Max Agent Turns",
+            "type": "integer"
+          },
+          "max_tokens": {
+            "default": 64000,
+            "minimum": 1024.0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "default": "claude-opus-5-5",
+            "description": "Model khi provider = anthropic.",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "default": "anthropic",
+            "enum": [
+              "anthropic",
+              "local"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "effort",
+          "max_tokens",
+          "fallbacks",
+          "local_base_url",
+          "local_model",
+          "local_num_ctx",
+          "max_agent_turns"
+        ],
+        "title": "LLMSettings",
+        "type": "object"
+      },
+      "LastClose": {
+        "additionalProperties": false,
+        "description": "Latest stored end-of-day close (no intraday data).",
+        "properties": {
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(close / previous_close - 1) × 100; null nếu thiếu phiên trước.",
+            "title": "Change Pct"
+          },
+          "close": {
+            "description": "Giá đóng cửa, VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Close",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "previous_close": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Close"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "close",
+          "previous_close",
+          "change_pct",
+          "sources"
+        ],
+        "title": "LastClose",
+        "type": "object"
+      },
+      "LineItem": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_code": {
+            "description": "Mã chỉ tiêu chuẩn hoá của app, ví dụ BS.TOTAL_ASSETS, IS.NET_REVENUE.",
+            "pattern": "^[A-Z]+(\\.[A-Z0-9_]+)+$",
+            "title": "Canonical Code",
+            "type": "string"
+          },
+          "label_vi": {
+            "description": "Tên chỉ tiêu như in trên báo cáo.",
+            "title": "Label Vi",
+            "type": "string"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "description": "Mã chỉ tiêu chuẩn hoá của app, ví dụ BS.TOTAL_ASSETS, IS.NET_REVENUE.",
+                "pattern": "^[A-Z]+(\\.[A-Z0-9_]+)+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "source_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mã số in trên BCTC (VD: 270, 440).",
+            "title": "Source Code"
+          }
+        },
+        "required": [
+          "canonical_code",
+          "label_vi",
+          "source_code",
+          "parent_code"
+        ],
+        "title": "LineItem",
+        "type": "object"
+      },
+      "MarketSettings-Input": {
+        "description": "End-of-day market data, called with the user's own DNSE OpenAPI key (see ADR 0006).",
+        "properties": {
+          "dnse_api_version": {
+            "default": "2026-07-23",
+            "title": "Dnse Api Version",
+            "type": "string"
+          },
+          "dnse_base_url": {
+            "default": "https://openapi.dnse.com.vn",
+            "title": "Dnse Base Url",
+            "type": "string"
+          },
+          "history_days": {
+            "default": 400,
+            "description": "Cửa sổ giá mặc định cho định giá.",
+            "minimum": 30.0,
+            "title": "History Days",
+            "type": "integer"
+          },
+          "max_concurrency": {
+            "default": 4,
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "provider": {
+            "const": "dnse",
+            "default": "dnse",
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "title": "MarketSettings",
+        "type": "object"
+      },
+      "MarketSettings-Output": {
+        "description": "End-of-day market data, called with the user's own DNSE OpenAPI key (see ADR 0006).",
+        "properties": {
+          "dnse_api_version": {
+            "default": "2026-07-23",
+            "title": "Dnse Api Version",
+            "type": "string"
+          },
+          "dnse_base_url": {
+            "default": "https://openapi.dnse.com.vn",
+            "title": "Dnse Base Url",
+            "type": "string"
+          },
+          "history_days": {
+            "default": 400,
+            "description": "Cửa sổ giá mặc định cho định giá.",
+            "minimum": 30.0,
+            "title": "History Days",
+            "type": "integer"
+          },
+          "max_concurrency": {
+            "default": 4,
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "provider": {
+            "const": "dnse",
+            "default": "dnse",
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "dnse_base_url",
+          "dnse_api_version",
+          "max_concurrency",
+          "history_days"
+        ],
+        "title": "MarketSettings",
+        "type": "object"
+      },
+      "MarketStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "description": "Đã có thông tin xác thực (API key) cho nhà cung cấp.",
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "configured",
+          "message"
+        ],
+        "title": "MarketStatus",
+        "type": "object"
+      },
+      "Metric": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/MetricCategory"
+          },
+          "formula": {
+            "description": "Công thức dạng chữ, ví dụ 'LNST cổ đông mẹ / VCSH bình quân'.",
+            "title": "Formula",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label_vi": {
+            "title": "Label Vi",
+            "type": "string"
+          },
+          "metric_id": {
+            "description": "Mã công thức, ví dụ 'profitability.roe'.",
+            "title": "Metric Id",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "period": {
+            "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+            "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+            "title": "Period",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VerificationStatus",
+            "description": "verified: mọi đầu vào đã kiểm chứng; unverified: có đầu vào chưa được đẳng thức nào xác nhận; missing: thiếu đầu vào (hiển thị 'Chưa có dữ liệu')."
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null khi status = missing.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "ticker",
+          "metric_id",
+          "label_vi",
+          "category",
+          "period",
+          "period_end",
+          "value",
+          "unit",
+          "status",
+          "formula",
+          "sources",
+          "notes"
+        ],
+        "title": "Metric",
+        "type": "object"
+      },
+      "MetricCategory": {
+        "enum": [
+          "growth",
+          "profitability",
+          "efficiency",
+          "leverage",
+          "liquidity",
+          "cash_flow",
+          "per_share",
+          "valuation",
+          "bank"
+        ],
+        "title": "MetricCategory",
+        "type": "string"
+      },
+      "MetricSet": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of",
+          "metrics"
+        ],
+        "title": "MetricSet",
+        "type": "object"
+      },
+      "PageQualitySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "empty": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Empty",
+            "type": "integer"
+          },
+          "font_legacy": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Font Legacy",
+            "type": "integer"
+          },
+          "scanned": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "text_ok": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Text Ok",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text_ok",
+          "font_legacy",
+          "scanned",
+          "empty"
+        ],
+        "title": "PageQualitySummary",
+        "type": "object"
+      },
+      "PriceBarEOD": {
+        "additionalProperties": false,
+        "properties": {
+          "adjusted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành); null khi nguồn không nêu rõ.",
+            "title": "Adjusted"
+          },
+          "close": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Close",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "high": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "High",
+            "type": "string"
+          },
+          "low": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Low",
+            "type": "string"
+          },
+          "open": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Open",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "traded_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traded Value"
+          },
+          "volume": {
+            "minimum": 0.0,
+            "title": "Volume",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticker",
+          "date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "traded_value",
+          "adjusted",
+          "sources"
+        ],
+        "title": "PriceBarEOD",
+        "type": "object"
+      },
+      "RagSettings-Input": {
+        "properties": {
+          "chunk_chars": {
+            "default": 1200,
+            "maximum": 4000.0,
+            "minimum": 300.0,
+            "title": "Chunk Chars",
+            "type": "integer"
+          },
+          "index_full_text": {
+            "default": true,
+            "description": "Đọc toàn văn tài liệu (cả thuyết minh) để tạo chỉ mục tìm kiếm.",
+            "title": "Index Full Text",
+            "type": "boolean"
+          },
+          "max_pages": {
+            "default": 400,
+            "minimum": 1.0,
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "top_k": {
+            "default": 8,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "title": "RagSettings",
+        "type": "object"
+      },
+      "RagSettings-Output": {
+        "properties": {
+          "chunk_chars": {
+            "default": 1200,
+            "maximum": 4000.0,
+            "minimum": 300.0,
+            "title": "Chunk Chars",
+            "type": "integer"
+          },
+          "index_full_text": {
+            "default": true,
+            "description": "Đọc toàn văn tài liệu (cả thuyết minh) để tạo chỉ mục tìm kiếm.",
+            "title": "Index Full Text",
+            "type": "boolean"
+          },
+          "max_pages": {
+            "default": 400,
+            "minimum": 1.0,
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "top_k": {
+            "default": 8,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index_full_text",
+          "max_pages",
+          "chunk_chars",
+          "top_k"
+        ],
+        "title": "RagSettings",
+        "type": "object"
+      },
+      "Report": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/ReportSection",
+            "description": "(2) Phân tích / diễn giải."
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/ReportSection",
+            "description": "(1) Dữ liệu thực tế: chỉ số liệu có trích dẫn."
+          },
+          "grounding": {
+            "$ref": "#/components/schemas/GroundingCheck"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "risks_disclaimer": {
+            "$ref": "#/components/schemas/ReportSection",
+            "description": "(3) Rủi ro và miễn trừ trách nhiệm."
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ticker",
+          "title",
+          "created_at",
+          "provider",
+          "model",
+          "facts",
+          "analysis",
+          "risks_disclaimer",
+          "citations",
+          "grounding"
+        ],
+        "title": "Report",
+        "type": "object"
+      },
+      "ReportScope": {
+        "enum": [
+          "consolidated",
+          "separate"
+        ],
+        "title": "ReportScope",
+        "type": "string"
+      },
+      "ReportSection": {
+        "additionalProperties": false,
+        "properties": {
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ReportTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "markdown",
+          "tables"
+        ],
+        "title": "ReportSection",
+        "type": "object"
+      },
+      "ReportSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "citation_count": {
+            "minimum": 0.0,
+            "title": "Citation Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "grounding_passed": {
+            "title": "Grounding Passed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ticker",
+          "title",
+          "created_at",
+          "provider",
+          "model",
+          "grounding_passed",
+          "citation_count"
+        ],
+        "title": "ReportSummary",
+        "type": "object"
+      },
+      "ReportTable": {
+        "additionalProperties": false,
+        "properties": {
+          "citation_ids": {
+            "items": {
+              "pattern": "^c\\d+$",
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rows": {
+            "description": "null hiển thị là 'Chưa có dữ liệu'.",
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "columns",
+          "rows",
+          "citation_ids"
+        ],
+        "title": "ReportTable",
+        "type": "object"
+      },
       "RunCreated": {
         "additionalProperties": false,
         "properties": {
@@ -170,7 +2271,9 @@
       "RunKind": {
         "enum": [
           "demo",
-          "analysis"
+          "analysis",
+          "ingest",
+          "index"
         ],
         "title": "RunKind",
         "type": "string"
@@ -306,6 +2409,77 @@
         "title": "RunStatus",
         "type": "object"
       },
+      "SettingsView": {
+        "additionalProperties": false,
+        "properties": {
+          "config_path": {
+            "title": "Config Path",
+            "type": "string"
+          },
+          "data_dir": {
+            "title": "Data Dir",
+            "type": "string"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/EditableSettings-Output"
+          },
+          "env_overrides": {
+            "description": "Các mục bị biến môi trường SPINX_* ghi đè (VD 'llm.model'); sửa trong file không có tác dụng cho tới khi bỏ biến đó.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Env Overrides",
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EditableSettings-Output",
+            "description": "Giá trị đang có hiệu lực."
+          },
+          "vector_models": {
+            "description": "model_id của các vector đã lưu; khác model embedding hiện tại thì cần tạo lại chỉ mục.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Vector Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "settings",
+          "defaults",
+          "env_overrides",
+          "config_path",
+          "data_dir",
+          "vector_models"
+        ],
+        "title": "SettingsView",
+        "type": "object"
+      },
+      "StatementType": {
+        "enum": [
+          "balance_sheet",
+          "income_statement",
+          "cash_flow",
+          "equity_changes",
+          "off_balance_sheet",
+          "notes"
+        ],
+        "title": "StatementType",
+        "type": "string"
+      },
+      "Unit": {
+        "enum": [
+          "VND",
+          "VND/share",
+          "shares",
+          "percent",
+          "ratio",
+          "times",
+          "days"
+        ],
+        "title": "Unit",
+        "type": "string"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -345,6 +2519,133 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VerificationStatus": {
+        "enum": [
+          "verified",
+          "unverified",
+          "conflict",
+          "missing"
+        ],
+        "title": "VerificationStatus",
+        "type": "string"
+      },
+      "WatchlistItem": {
+        "additionalProperties": false,
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "document_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exchange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "key_metrics": {
+            "description": "Giá trị kỳ gần nhất của P/E, P/B, ROE, ROA, tăng trưởng doanh thu/LNST, D/E.",
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Key Metrics",
+            "type": "array"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_period": {
+            "anyOf": [
+              {
+                "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+                "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Period"
+          },
+          "latest_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name_vi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Vi"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "added_at",
+          "name_vi",
+          "exchange",
+          "industry",
+          "last_close",
+          "key_metrics",
+          "latest_period",
+          "document_count",
+          "latest_report",
+          "notes"
+        ],
+        "title": "WatchlistItem",
+        "type": "object"
       }
     }
   },
@@ -354,6 +2655,671 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/analytics/{ticker}": {
+      "get": {
+        "operationId": "get_metrics_v1_analytics__ticker__get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReportScope",
+              "default": "consolidated"
+            }
+          },
+          {
+            "description": "Tính P/E, P/B theo giá đóng cửa gần nhất.",
+            "in": "query",
+            "name": "valuation",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Tính P/E, P/B theo giá đóng cửa gần nhất.",
+              "title": "Valuation",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Metrics",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/v1/documents": {
+      "get": {
+        "operationId": "list_documents_v1_documents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                  "pattern": "^[A-Z0-9]{3,10}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticker"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentListItem"
+                  },
+                  "title": "Response List Documents V1 Documents Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "Starts an ingest task; follow it at ``/v1/runs/{task_id}/events``.",
+        "operationId": "ingest_document_v1_documents_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ingest Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/{document_id}": {
+      "delete": {
+        "operationId": "delete_document_v1_documents__document_id__delete",
+        "parameters": [
+          {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Document",
+        "tags": [
+          "documents"
+        ]
+      },
+      "get": {
+        "operationId": "get_document_v1_documents__document_id__get",
+        "parameters": [
+          {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/{document_id}/index": {
+      "post": {
+        "description": "Rebuilds the full-text chunks and vectors of one document as a task.",
+        "operationId": "rebuild_index_v1_documents__document_id__index_post",
+        "parameters": [
+          {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebuild Index",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/{document_id}/pages/{page}": {
+      "get": {
+        "description": "A PDF page as PNG, to check a citation against the original.",
+        "operationId": "page_image_v1_documents__document_id__pages__page__get",
+        "parameters": [
+          {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dpi",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "maximum": 200,
+              "minimum": 72,
+              "title": "Dpi",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Page Image",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/financials/{ticker}": {
+      "get": {
+        "operationId": "get_financials_v1_financials__ticker__get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReportScope",
+              "default": "consolidated"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Financials",
+        "tags": [
+          "financials"
+        ]
+      }
+    },
     "/v1/health": {
       "get": {
         "operationId": "health_v1_health_get",
@@ -416,6 +3382,634 @@
         "summary": "Health",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/v1/market/status": {
+      "get": {
+        "operationId": "market_status_v1_market_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Market Status",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/v1/market/{ticker}/foreign": {
+      "get": {
+        "operationId": "get_foreign_v1_market__ticker__foreign_get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignTradingDay"
+                  },
+                  "title": "Response Get Foreign V1 Market  Ticker  Foreign Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Foreign",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/v1/market/{ticker}/prices": {
+      "get": {
+        "operationId": "get_prices_v1_market__ticker__prices_get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PriceBarEOD"
+                  },
+                  "title": "Response Get Prices V1 Market  Ticker  Prices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Prices",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/v1/market/{ticker}/profile": {
+      "get": {
+        "operationId": "get_profile_v1_market__ticker__profile_get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/v1/reports": {
+      "get": {
+        "operationId": "list_reports_v1_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                  "pattern": "^[A-Z0-9]{3,10}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticker"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportSummary"
+                  },
+                  "title": "Response List Reports V1 Reports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/reports/{report_id}": {
+      "delete": {
+        "operationId": "delete_report_v1_reports__report_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Report",
+        "tags": [
+          "reports"
+        ]
+      },
+      "get": {
+        "operationId": "get_report_v1_reports__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Report",
+        "tags": [
+          "reports"
         ]
       }
     },
@@ -745,6 +4339,145 @@
         ]
       }
     },
+    "/v1/settings": {
+      "get": {
+        "operationId": "get_settings_v1_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Writes the sections (only values that differ from the defaults) and reloads them; the\nnext run uses the new providers, a run in progress keeps the old ones.",
+        "operationId": "save_settings_v1_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditableSettings-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/v1/shutdown": {
       "post": {
         "operationId": "shutdown_v1_shutdown_post",
@@ -811,6 +4544,232 @@
         "summary": "Shutdown",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/v1/watchlist": {
+      "get": {
+        "operationId": "list_watchlist_v1_watchlist_get",
+        "parameters": [
+          {
+            "description": "Lấy hồ sơ và giá mới từ nhà cung cấp dữ liệu trước.",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Lấy hồ sơ và giá mới từ nhà cung cấp dữ liệu trước.",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchlistItem"
+                  },
+                  "title": "Response List Watchlist V1 Watchlist Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Watchlist",
+        "tags": [
+          "watchlist"
+        ]
+      }
+    },
+    "/v1/watchlist/{ticker}": {
+      "delete": {
+        "operationId": "remove_ticker_v1_watchlist__ticker__delete",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Ticker",
+        "tags": [
+          "watchlist"
+        ]
+      },
+      "put": {
+        "operationId": "add_ticker_v1_watchlist__ticker__put",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Ticker",
+        "tags": [
+          "watchlist"
         ]
       }
     }

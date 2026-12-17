@@ -17,6 +17,28 @@ class ProviderSecrets(ContractModel):
 
     anthropic_api_key: str | None = None
     embedding_api_key: str | None = None
+    dnse_api_key: str | None = None
+    dnse_api_secret: str | None = None
+
+
+class SecretAccount(StrEnum):
+    """Credential Manager entries (service ``com.spinxstock.app``) holding provider API keys."""
+
+    ANTHROPIC_API_KEY = "anthropic_api_key"
+    EMBEDDING_API_KEY = "embedding_api_key"
+    DNSE_API_KEY = "dnse_api_key"
+    DNSE_API_SECRET = "dnse_api_secret"  # noqa: S105 - an account name, not a secret
+
+
+class SecretStatus(ContractModel):
+    """Maintained by the Rust core for the settings screen; key values never leave Rust."""
+
+    account: SecretAccount
+    stored: bool = Field(description="Đã lưu trong Windows Credential Manager.")
+    from_env: bool = Field(
+        description="Có biến môi trường SPINX_<ACCOUNT>; chỉ dùng khi chưa lưu trong Credential "
+        "Manager."
+    )
 
 
 class BootstrapMessage(ContractModel):

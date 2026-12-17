@@ -44,9 +44,11 @@ class ContractModel(BaseModel):
 # Identifiers
 # --------------------------------------------------------------------------------------------
 
+TICKER_PATTERN = r"^[A-Z0-9]{3,10}$"
+
 Ticker = Annotated[
     str,
-    StringConstraints(pattern=r"^[A-Z0-9]{3,10}$"),
+    StringConstraints(pattern=TICKER_PATTERN),
     Field(description="Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB."),
 ]
 
@@ -225,7 +227,7 @@ class ApiSource(ContractModel):
     """A value fetched from a market-data provider."""
 
     kind: Literal["api"] = "api"
-    provider: str = Field(description="Tên adapter, ví dụ 'vnstock'.")
+    provider: str = Field(description="Tên adapter, ví dụ 'dnse'.")
     dataset: str = Field(description="Tập dữ liệu, ví dụ 'income_statement'.")
     upstream: str | None = Field(
         default=None, description="Nguồn gốc phía sau adapter: KBS, VCI..."
@@ -251,7 +253,9 @@ SourceRef = Annotated[
 
 class VerificationStatus(StrEnum):
     VERIFIED = "verified"  # passed accounting-identity / cross-source checks
-    UNVERIFIED = "unverified"  # extracted but not yet confirmed; excluded from calculations
+    # extracted, but no identity confirms it (EPS, "trong đó" lines...). Usable in calculations;
+    # a metric with any unverified input is itself marked unverified.
+    UNVERIFIED = "unverified"
     CONFLICT = "conflict"  # sources disagree beyond tolerance
     MISSING = "missing"  # no data: rendered as "Chưa có dữ liệu"
 

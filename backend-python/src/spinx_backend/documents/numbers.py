@@ -101,6 +101,17 @@ def parse_table_amount(raw: str, style: NumberStyle = NumberStyle.VN) -> ParsedA
         if _OCR_MIXED_GROUPS.match(text) and "," in text and "." in text:
             text, repaired = text.replace(",", "."), True
     parsed = parse_amount(text, style)
+    if parsed is None and style is NumberStyle.VN:
+        # A stray separator inside a group ("24.615.031.864.1.40"): accept only if removing
+        # exactly one separator gives a well-formed grouped number.
+        candidates = {
+            text[:i] + text[i + 1 :]
+            for i, ch in enumerate(text)
+            if ch in ".," and _OCR_MIXED_GROUPS.match(text[:i] + text[i + 1 :])
+        }
+        if len(candidates) == 1:
+            text, repaired = candidates.pop().replace(",", "."), True
+            parsed = parse_amount(text, style)
     if parsed is None:
         return None
     if repaired or parsed.repaired:

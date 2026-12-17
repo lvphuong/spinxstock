@@ -11,7 +11,10 @@ pub const ENV_BACKEND_URL: &str = "SPINX_BACKEND_URL";
 /// Attach mode: bearer token of that backend (>= 32 characters).
 pub const ENV_BACKEND_TOKEN: &str = "SPINX_BACKEND_TOKEN";
 
-/// File name of the PyInstaller sidecar placed next to the app executable (Phase 5).
+/// Folder of the PyInstaller (one-folder) sidecar inside the app's resource directory: the
+/// bundle ships `backend-python/dist/spinx-backend/` there (see `tauri.release.conf.json`).
+pub const PACKAGED_SIDECAR_DIR: &str = "sidecar";
+/// Executable inside [`PACKAGED_SIDECAR_DIR`].
 #[cfg(windows)]
 pub const PACKAGED_SIDECAR: &str = "spinx-backend.exe";
 #[cfg(not(windows))]
@@ -50,10 +53,11 @@ pub enum LaunchMode {
 
 /// Resolve the launch mode from environment overrides, then build type.
 ///
-/// `env` is injected so the logic is testable without touching the process environment.
+/// `env` is injected so the logic is testable without touching the process environment;
+/// `resource_dir` is the app's resource directory (where the packaged sidecar lives).
 pub fn resolve(
     env: impl Fn(&str) -> Option<String>,
-    exe_dir: Option<&Path>,
+    resource_dir: Option<&Path>,
 ) -> Result<LaunchMode, SidecarError> {
     let non_empty = |key: &str| env(key).filter(|v| !v.trim().is_empty());
 
@@ -75,21 +79,27 @@ pub fn resolve(
         return Ok(LaunchMode::Spawn(dev_command()));
     }
 
-    let exe_dir = exe_dir.ok_or_else(|| {
-        SidecarError::Launch("không xác định được thư mục của file chạy".to_owned())
+    let resource_dir = resource_dir.ok_or_else(|| {
+        SidecarError::Launch("không xác định được thư mục tài nguyên của ứng dụng".to_owned())
     })?;
-    let program = exe_dir.join(PACKAGED_SIDECAR);
+    packaged_command(resource_dir).map(LaunchMode::Spawn)
+}
+
+/// Release build: the PyInstaller sidecar shipped in the resource directory.
+pub fn packaged_command(resource_dir: &Path) -> Result<LaunchCommand, SidecarError> {
+    let dir = strip_verbatim_prefix(resource_dir.join(PACKAGED_SIDECAR_DIR));
+    let program = dir.join(PACKAGED_SIDECAR);
     if !program.is_file() {
         return Err(SidecarError::Launch(format!(
             "không tìm thấy sidecar đóng gói tại {}",
             program.display()
         )));
     }
-    Ok(LaunchMode::Spawn(LaunchCommand {
+    Ok(LaunchCommand {
         program,
         args: Vec::new(),
-        cwd: Some(exe_dir.to_path_buf()),
-    }))
+        cwd: Some(dir),
+    })
 }
 
 /// Development: run the backend from the monorepo through `uv`.
@@ -242,6 +252,22 @@ mod tests {
         assert!(matches!(bad, Err(SidecarError::Launch(_))));
         let empty = resolve(env_of(&[(ENV_BACKEND_CMD, "[]")]), None);
         assert!(matches!(empty, Err(SidecarError::Launch(_))));
+    }
+
+    #[test]
+    fn packaged_sidecar_is_found_in_the_resource_dir() {
+        let root = std::env::temp_dir().join(format!("spinx-launch-test-{}", std::process::id()));
+        let missing = packaged_command(&root);
+        assert!(matches!(missing, Err(SidecarError::Launch(_))));
+
+        let dir = root.join(PACKAGED_SIDECAR_DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(PACKAGED_SIDECAR), b"").unwrap();
+        let cmd = packaged_command(&root).unwrap();
+        assert_eq!(cmd.program, dir.join(PACKAGED_SIDECAR));
+        assert_eq!(cmd.cwd.as_deref(), Some(dir.as_path()));
+        assert!(cmd.args.is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

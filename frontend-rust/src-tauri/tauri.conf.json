@@ -27,6 +27,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
+    "publisher": "spinxstock",
+    "category": "Finance",
+    "shortDescription": "Phân tích cơ bản cổ phiếu Việt Nam",
+    "longDescription": "Ứng dụng desktop phân tích cơ bản cổ phiếu HOSE, HNX, UPCOM: bóc tách BCTC, chỉ số tài chính và báo cáo AI có trích dẫn nguồn. Chỉ phục vụ tham khảo, không phải khuyến nghị đầu tư.",
+    "copyright": "Dùng cho mục đích cá nhân và nghiên cứu.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -37,8 +37,12 @@ export interface RunView {
   meta: RunStartedPayload | null;
   steps: StepView[];
   tools: ToolView[];
+  /** Text of the latest assistant message (a new `message_id` replaces the previous draft). */
   answer: string;
+  answerMessageId: string | null;
   usage: Usage | null;
+  /** Saved report of an analysis run (`run.completed.report_id`). */
+  reportId: string | null;
   error: ErrorBody | null;
   cancelReason: string | null;
 }
@@ -59,7 +63,9 @@ export const initialRunView: RunView = {
   steps: [],
   tools: [],
   answer: "",
+  answerMessageId: null,
   usage: null,
+  reportId: null,
   error: null,
   cancelReason: null,
 };
@@ -102,7 +108,14 @@ function applyEvent(state: RunView, event: TaskEvent): RunView {
   };
   const payload = event.payload;
   if (payload.type === "message.delta") {
-    return { ...base, answer: base.answer + payload.text, deltaCount: base.deltaCount + 1 };
+    const id = payload.message_id ?? null;
+    const sameMessage = id === null || id === base.answerMessageId;
+    return {
+      ...base,
+      answer: sameMessage ? base.answer + payload.text : payload.text,
+      answerMessageId: id ?? base.answerMessageId,
+      deltaCount: base.deltaCount + 1,
+    };
   }
 
   const next: RunView = { ...base, timeline: [...base.timeline, event] };
@@ -153,7 +166,7 @@ function applyEvent(state: RunView, event: TaskEvent): RunView {
     case "job.progress":
       return next;
     case "run.completed":
-      return { ...next, phase: "completed", usage: payload.usage };
+      return { ...next, phase: "completed", usage: payload.usage, reportId: payload.report_id };
     case "run.failed":
       return { ...next, phase: "failed", error: payload.error };
     case "run.cancelled":

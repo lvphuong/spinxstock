@@ -22,7 +22,7 @@ export type JsonValue = unknown;
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "ArtifactKind".
  */
-export type ArtifactKind = "table" | "chart" | "report";
+export type ArtifactKind = "table" | "chart" | "report" | "document";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "AuditStatus".
@@ -43,6 +43,32 @@ export type CashFlowMethod = "direct" | "indirect";
  * via the `definition` "Exchange".
  */
 export type Exchange = "HOSE" | "HNX" | "UPCOM";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportScope".
+ */
+export type ReportScope = "consolidated" | "separate";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementType".
+ */
+export type StatementType =
+  | "balance_sheet"
+  | "income_statement"
+  | "cash_flow"
+  | "equity_changes"
+  | "off_balance_sheet"
+  | "notes";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "VerificationStatus".
+ */
+export type VerificationStatus = "verified" | "unverified" | "conflict" | "missing";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "Unit".
+ */
+export type Unit = "VND" | "VND/share" | "shares" | "percent" | "ratio" | "times" | "days";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "DocumentType".
@@ -79,45 +105,41 @@ export type IngestStatus =
   "pending" | "parsing" | "extracting" | "indexing" | "done" | "needs_review" | "failed";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "ReportScope".
- */
-export type ReportScope = "consolidated" | "separate";
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "StatementType".
- */
-export type StatementType =
-  | "balance_sheet"
-  | "income_statement"
-  | "cash_flow"
-  | "equity_changes"
-  | "off_balance_sheet"
-  | "notes";
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "VerificationStatus".
- */
-export type VerificationStatus = "verified" | "unverified" | "conflict" | "missing";
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "Unit".
- */
-export type Unit = "VND" | "VND/share" | "shares" | "percent" | "ratio" | "times" | "days";
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "HealthStatus".
  */
 export type HealthStatus = "ok" | "degraded";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MetricCategory".
+ */
+export type MetricCategory =
+  | "growth"
+  | "profitability"
+  | "efficiency"
+  | "leverage"
+  | "liquidity"
+  | "cash_flow"
+  | "per_share"
+  | "valuation"
+  | "bank";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "RunKind".
  */
-export type RunKind = "demo" | "analysis";
+export type RunKind = "demo" | "analysis" | "ingest" | "index";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "RunState".
  */
 export type RunState = "queued" | "running" | "completed" | "failed" | "cancelled";
+/**
+ * Credential Manager entries (service ``com.spinxstock.app``) holding provider API keys.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "SecretAccount".
+ */
+export type SecretAccount =
+  "anthropic_api_key" | "embedding_api_key" | "dnse_api_key" | "dnse_api_secret";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "SidecarMode".
@@ -156,7 +178,7 @@ export interface ApiSource {
     [k: string]: JsonValue | undefined;
   };
   /**
-   * Tên adapter, ví dụ 'vnstock'.
+   * Tên adapter, ví dụ 'dnse'.
    */
   provider: string;
   /**
@@ -202,6 +224,8 @@ export interface BootstrapMessage {
  */
 export interface ProviderSecrets {
   anthropic_api_key?: string | null;
+  dnse_api_key?: string | null;
+  dnse_api_secret?: string | null;
   embedding_api_key?: string | null;
 }
 /**
@@ -293,55 +317,13 @@ export interface CompanyProfile {
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "DocumentMeta".
+ * via the `definition` "DocumentDetail".
  */
-export interface DocumentMeta {
-  audit_status: AuditStatus;
-  doc_type: DocumentType;
-  error: ErrorBody | null;
-  file_name: string;
-  /**
-   * SHA-256 (hex thường) của nội dung file; dùng làm document_id.
-   */
-  id: string;
-  ingest_status: IngestStatus;
-  mime_type: string;
-  page_count: number | null;
-  page_quality: PageQualitySummary;
-  period: string | null;
-  regime: AccountingRegime;
-  scope: ReportScope | null;
-  size_bytes: number;
-  ticker: string | null;
-  uploaded_at: string;
-}
-/**
- * Error shape shared by HTTP responses, failed runs and Tauri command errors.
- *
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "ErrorBody".
- */
-export interface ErrorBody {
-  code: ErrorCode;
-  /**
-   * Chi tiết kỹ thuật cho log/debug.
-   */
-  detail: string | null;
-  /**
-   * Thông báo cho người dùng (tiếng Việt).
-   */
-  message: string;
-  retryable: boolean;
-}
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "PageQualitySummary".
- */
-export interface PageQualitySummary {
-  empty: number;
-  font_legacy: number;
-  scanned: number;
-  text_ok: number;
+export interface DocumentDetail {
+  facts: FinancialFact[];
+  index: DocumentIndexStatus;
+  meta: DocumentMeta;
+  warnings: string[];
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -399,6 +381,197 @@ export interface LineItem {
   source_code: string | null;
 }
 /**
+ * Full-text search index of one document (Phase 3 RAG).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "DocumentIndexStatus".
+ */
+export interface DocumentIndexStatus {
+  /**
+   * Số đoạn văn đã chia; 0 = chưa có chỉ mục.
+   */
+  chunks: number;
+  /**
+   * model_id embedding hiện tại; null = chỉ tìm theo từ khoá.
+   */
+  embedding_model: string | null;
+  /**
+   * Số đoạn đã có vector của model embedding hiện tại.
+   */
+  vectors: number;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "DocumentMeta".
+ */
+export interface DocumentMeta {
+  audit_status: AuditStatus;
+  doc_type: DocumentType;
+  error: ErrorBody | null;
+  file_name: string;
+  /**
+   * SHA-256 (hex thường) của nội dung file; dùng làm document_id.
+   */
+  id: string;
+  ingest_status: IngestStatus;
+  mime_type: string;
+  page_count: number | null;
+  page_quality: PageQualitySummary;
+  period: string | null;
+  regime: AccountingRegime;
+  scope: ReportScope | null;
+  size_bytes: number;
+  ticker: string | null;
+  uploaded_at: string;
+}
+/**
+ * Error shape shared by HTTP responses, failed runs and Tauri command errors.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ErrorBody".
+ */
+export interface ErrorBody {
+  code: ErrorCode;
+  /**
+   * Chi tiết kỹ thuật cho log/debug.
+   */
+  detail: string | null;
+  /**
+   * Thông báo cho người dùng (tiếng Việt).
+   */
+  message: string;
+  retryable: boolean;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PageQualitySummary".
+ */
+export interface PageQualitySummary {
+  empty: number;
+  font_legacy: number;
+  scanned: number;
+  text_ok: number;
+}
+/**
+ * Ingest a local file (the Rust core passes the path the user picked).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "DocumentIngestRequest".
+ */
+export interface DocumentIngestRequest {
+  /**
+   * Đọc hết tài liệu thay vì dừng sau các bảng BCTC.
+   */
+  full_scan?: boolean;
+  /**
+   * Đường dẫn tuyệt đối tới file PDF/Excel.
+   */
+  path: string;
+  /**
+   * Mã cổ phiếu; bỏ trống thì đoán từ tên file.
+   */
+  ticker?: string | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "DocumentListItem".
+ */
+export interface DocumentListItem {
+  fact_count: number;
+  index: DocumentIndexStatus;
+  meta: DocumentMeta;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "EditableSettings".
+ */
+export interface EditableSettings {
+  embeddings: EmbeddingSettings;
+  llm: LLMSettings;
+  market: MarketSettings;
+  rag: RagSettings;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "EmbeddingSettings".
+ */
+export interface EmbeddingSettings {
+  /**
+   * output_dimension của Voyage: 256/512/1024/2048.
+   */
+  api_dim: number;
+  api_model: string;
+  api_provider: "voyage";
+  local_base_url: string;
+  /**
+   * Model embedding trong Ollama.
+   */
+  local_model: string;
+  provider: "local" | "api";
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "LLMSettings".
+ */
+export interface LLMSettings {
+  effort: "low" | "medium" | "high" | "xhigh" | "max";
+  /**
+   * Anthropic: khi model từ chối vì chính sách an toàn, máy chủ chạy lại trên model dự phòng mặc định (server-side fallback).
+   */
+  fallbacks: boolean;
+  /**
+   * Endpoint Ollama trên máy, dùng khi provider = local.
+   */
+  local_base_url: string;
+  /**
+   * Model Ollama hỗ trợ tool calling, dùng khi provider = local.
+   */
+  local_model: string;
+  /**
+   * Cửa sổ ngữ cảnh cho model cục bộ (Ollama num_ctx).
+   */
+  local_num_ctx: number;
+  /**
+   * Số lượt gọi model tối đa.
+   */
+  max_agent_turns: number;
+  max_tokens: number;
+  /**
+   * Model khi provider = anthropic.
+   */
+  model: string;
+  provider: "anthropic" | "local";
+}
+/**
+ * End-of-day market data, called with the user's own DNSE OpenAPI key (see ADR 0006).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MarketSettings".
+ */
+export interface MarketSettings {
+  dnse_api_version: string;
+  dnse_base_url: string;
+  /**
+   * Cửa sổ giá mặc định cho định giá.
+   */
+  history_days: number;
+  max_concurrency: number;
+  provider: "dnse";
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "RagSettings".
+ */
+export interface RagSettings {
+  chunk_chars: number;
+  /**
+   * Đọc toàn văn tài liệu (cả thuyết minh) để tạo chỉ mục tìm kiếm.
+   */
+  index_full_text: boolean;
+  max_pages: number;
+  top_k: number;
+}
+/**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "FinancialStatement".
  */
@@ -413,6 +586,62 @@ export interface FinancialStatement {
   regime: AccountingRegime;
   scope: ReportScope;
   statement_type: StatementType;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+}
+/**
+ * The chosen fact per (line, period) across all ingested documents of one ticker.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "FinancialsView".
+ */
+export interface FinancialsView {
+  facts: FinancialFact[];
+  scope: ReportScope;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+}
+/**
+ * Foreign investors' matched trading in one session (order-matching board), end of day.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ForeignTradingDay".
+ */
+export interface ForeignTradingDay {
+  /**
+   * Giá trị mua khớp lệnh, VND; null khi không xác định được đơn vị của nguồn.
+   */
+  buy_value: string | null;
+  buy_volume: number;
+  date: string;
+  /**
+   * Giá trị mua ròng (âm: bán ròng), VND.
+   */
+  net_value: string | null;
+  /**
+   * Mua ròng (âm: bán ròng), cổ phiếu.
+   */
+  net_volume: number;
+  /**
+   * Khối lượng nhà đầu tư nước ngoài còn được mua.
+   */
+  room_remaining: number | null;
+  /**
+   * Giá trị bán khớp lệnh, VND.
+   */
+  sell_value: string | null;
+  sell_volume: number;
+  /**
+   * @minItems 1
+   */
+  sources: [
+    DocumentSource | ApiSource | ComputedSource,
+    ...(DocumentSource | ApiSource | ComputedSource)[]
+  ];
   /**
    * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
    */
@@ -464,12 +693,99 @@ export interface JobProgressPayload {
   type: "job.progress";
 }
 /**
+ * Latest stored end-of-day close (no intraday data).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "LastClose".
+ */
+export interface LastClose {
+  /**
+   * (close / previous_close - 1) × 100; null nếu thiếu phiên trước.
+   */
+  change_pct: number | null;
+  /**
+   * Giá đóng cửa, VND.
+   */
+  close: string;
+  date: string;
+  previous_close: string | null;
+  /**
+   * @minItems 1
+   */
+  sources: [
+    DocumentSource | ApiSource | ComputedSource,
+    ...(DocumentSource | ApiSource | ComputedSource)[]
+  ];
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MarketStatus".
+ */
+export interface MarketStatus {
+  /**
+   * Đã có thông tin xác thực (API key) cho nhà cung cấp.
+   */
+  configured: boolean;
+  message: string | null;
+  provider: string;
+}
+/**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "MessageDeltaPayload".
  */
 export interface MessageDeltaPayload {
+  /**
+   * Gom các đoạn của cùng một lượt trả lời (step_id của lượt đó).
+   */
+  message_id: string | null;
   text: string;
   type: "message.delta";
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "Metric".
+ */
+export interface Metric {
+  category: MetricCategory;
+  /**
+   * Công thức dạng chữ, ví dụ 'LNST cổ đông mẹ / VCSH bình quân'.
+   */
+  formula: string;
+  id: string;
+  label_vi: string;
+  /**
+   * Mã công thức, ví dụ 'profitability.roe'.
+   */
+  metric_id: string;
+  notes: string[];
+  /**
+   * Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.
+   */
+  period: string;
+  period_end: string | null;
+  sources: (DocumentSource | ApiSource | ComputedSource)[];
+  status: VerificationStatus;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+  unit: Unit;
+  /**
+   * null khi status = missing.
+   */
+  value: string | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MetricSet".
+ */
+export interface MetricSet {
+  as_of: string;
+  metrics: Metric[];
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -477,9 +793,9 @@ export interface MessageDeltaPayload {
  */
 export interface PriceBarEOD {
   /**
-   * Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành).
+   * Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành); null khi nguồn không nêu rõ.
    */
-  adjusted: boolean;
+  adjusted: boolean | null;
   /**
    * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
    */
@@ -548,6 +864,20 @@ export interface ReportTable {
    * null hiển thị là 'Chưa có dữ liệu'.
    */
   rows: (string | null)[][];
+  title: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportSummary".
+ */
+export interface ReportSummary {
+  citation_count: number;
+  created_at: string;
+  grounding_passed: boolean;
+  id: string;
+  model: string;
+  provider: string;
+  ticker: string | null;
   title: string;
 }
 /**
@@ -636,6 +966,41 @@ export interface RunStatus {
   last_seq: number;
   state: RunState;
   task_id: string;
+}
+/**
+ * Maintained by the Rust core for the settings screen; key values never leave Rust.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "SecretStatus".
+ */
+export interface SecretStatus {
+  account: SecretAccount;
+  /**
+   * Có biến môi trường SPINX_<ACCOUNT>; chỉ dùng khi chưa lưu trong Credential Manager.
+   */
+  from_env: boolean;
+  /**
+   * Đã lưu trong Windows Credential Manager.
+   */
+  stored: boolean;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "SettingsView".
+ */
+export interface SettingsView {
+  config_path: string;
+  data_dir: string;
+  defaults: EditableSettings;
+  /**
+   * Các mục bị biến môi trường SPINX_* ghi đè (VD 'llm.model'); sửa trong file không có tác dụng cho tới khi bỏ biến đó.
+   */
+  env_overrides: string[];
+  settings: EditableSettings;
+  /**
+   * model_id của các vector đã lưu; khác model embedding hiện tại thì cần tạo lại chỉ mục.
+   */
+  vector_models: string[];
 }
 /**
  * Maintained by the Rust supervisor; pushed to the webview on event ``sidecar://status``.
@@ -773,6 +1138,29 @@ export interface ValuationSnapshot {
     DocumentSource | ApiSource | ComputedSource,
     ...(DocumentSource | ApiSource | ComputedSource)[]
   ];
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "WatchlistItem".
+ */
+export interface WatchlistItem {
+  added_at: string;
+  document_count: number;
+  exchange: Exchange | null;
+  industry: string | null;
+  /**
+   * Giá trị kỳ gần nhất của P/E, P/B, ROE, ROA, tăng trưởng doanh thu/LNST, D/E.
+   */
+  key_metrics: Metric[];
+  last_close: LastClose | null;
+  latest_period: string | null;
+  latest_report: ReportSummary | null;
+  name_vi: string | null;
+  notes: string[];
   /**
    * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
    */

@@ -132,6 +132,10 @@ class LLMProviderError(RuntimeError):
         self.retryable = retryable
 
 
+class LLMRefusalError(LLMProviderError):
+    """The model (and any fallback) declined the request for policy reasons."""
+
+
 @runtime_checkable
 class LLMProvider(Protocol):
     @property

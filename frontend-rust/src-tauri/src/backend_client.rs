@@ -16,6 +16,13 @@ use crate::sidecar::launch::BackendEndpoint;
 const PROTOCOL_HEADER: &str = "X-Spinx-Protocol";
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// `api_request` may wait on the market data provider (watchlist refresh, price history).
+const API_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// How long an idle pooled connection is reused. Must stay below the sidecar's keep-alive
+/// (`KEEP_ALIVE_S` = 60 s in `spinx_backend/bootstrap.py`); otherwise a request can be written
+/// to a connection the server is closing and fails with "error sending request".
+pub const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Shared `reqwest` client for loopback traffic: no proxy, short connect timeout and no global
 /// timeout (event streams stay open for the length of a run).
@@ -23,7 +30,7 @@ pub fn build_http_client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
         .no_proxy()
         .connect_timeout(Duration::from_secs(2))
-        .pool_idle_timeout(Duration::from_secs(30))
+        .pool_idle_timeout(POOL_IDLE_TIMEOUT)
         .build()
 }
 
@@ -99,6 +106,49 @@ impl BackendClient {
             .send()
             .await?;
         parse_json(response).await
+    }
+
+    /// Generic JSON call for routes already checked by [`crate::api_routes::check_route`].
+    /// A `204 No Content` answer becomes `Value::Null`.
+    pub async fn request_json(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<&serde_json::Value>,
+    ) -> Result<serde_json::Value, BackendError> {
+        let mut request = self.request(method, path).timeout(API_TIMEOUT).query(query);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = ensure_success(request.send().await?).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        let bytes = response.bytes().await?;
+        if bytes.is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        serde_json::from_slice(&bytes).map_err(|e| BackendError::InvalidResponse(e.to_string()))
+    }
+
+    /// A rendered document page (PNG bytes) for the citation viewer.
+    pub async fn document_page(
+        &self,
+        document_id: &str,
+        page: u32,
+        dpi: u32,
+    ) -> Result<Bytes, BackendError> {
+        let response = self
+            .request(
+                Method::GET,
+                &format!("/v1/documents/{}/pages/{page}", encode_segment(document_id)),
+            )
+            .query(&[("dpi", dpi)])
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        Ok(ensure_success(response).await?.bytes().await?)
     }
 
     /// Open the SSE stream of a run, resuming after `last_event_id` (0 = from the start).

@@ -1,6 +1,6 @@
 """Dev tool: OCR sample PDFs into a page cache so the parser can be iterated on quickly.
 
-    uv run python -m spinx_backend.tools.ocr_samples ../samples/bctc --cache ../samples/.ocr-cache
+uv run python -m spinx_backend.tools.ocr_samples ../samples/bctc --cache ../samples/.ocr-cache
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--models", type=Path, default=None)
     args = parser.parse_args(argv)
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     disable_power_throttling()
     engine = RapidOcrEngine(model_dir=args.models)
     cache = DirPageCache(args.cache)

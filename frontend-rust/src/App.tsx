@@ -1,78 +1,101 @@
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
-import { AgentDemoPanel } from "./features/agent-demo/AgentDemoPanel";
+import { CitationDrawer } from "./components/CitationDrawer";
+import { AnalysisView } from "./features/analysis/AnalysisView";
+import { useAnalysisRun } from "./features/analysis/runStore";
+import { CompanyView } from "./features/company/CompanyView";
+import { DocumentsView } from "./features/documents/DocumentsView";
+import { useJobs } from "./features/documents/jobs";
+import { SettingsView } from "./features/settings/SettingsView";
+import { isBackendUsable, useSidecarStore } from "./features/system/sidecarStore";
 import { SidecarBadge } from "./features/system/SidecarBadge";
+import { WatchlistView } from "./features/watchlist/WatchlistView";
+import { inTauri } from "./ipc/commands";
+import { useCitation, useNav, type Screen } from "./state/nav";
 
-type Section = "watchlist" | "documents" | "agent" | "dashboard";
-
-const SECTIONS: { id: Section; label: string; phase?: string; note?: string }[] = [
-  {
-    id: "watchlist",
-    label: "Watchlist",
-    phase: "Giai đoạn 2–4",
-    note: "Danh sách mã theo dõi, giá đóng cửa và định giá từ nguồn dữ liệu thị trường.",
-  },
-  {
-    id: "documents",
-    label: "Tài liệu",
-    phase: "Giai đoạn 2",
-    note: "Nạp và bóc tách BCTC (PDF/Excel), kiểm tra chất lượng trang, chỉ mục tìm kiếm.",
-  },
-  { id: "agent", label: "Agent" },
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    phase: "Giai đoạn 4",
-    note: "Chỉ số tài chính theo kỳ, biểu đồ và báo cáo phân tích có trích dẫn nguồn.",
-  },
+const SCREENS: { id: Screen; label: string }[] = [
+  { id: "watchlist", label: "Watchlist" },
+  { id: "company", label: "Doanh nghiệp" },
+  { id: "documents", label: "Tài liệu" },
+  { id: "analysis", label: "Phân tích AI" },
+  { id: "settings", label: "Cài đặt" },
 ];
 
+/** Refetch everything when a (re)started backend becomes usable: its data may have changed. */
+function useRefetchOnBackendStart() {
+  const client = useQueryClient();
+  const status = useSidecarStore((s) => s.status);
+  const lastPid = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isBackendUsable(status)) return;
+    const id = `${status?.pid ?? ""}:${status?.port ?? ""}:${status?.restarts ?? 0}`;
+    if (lastPid.current !== null && lastPid.current !== id) void client.invalidateQueries();
+    lastPid.current = id;
+  }, [status, client]);
+}
+
 export default function App() {
-  const [section, setSection] = useState<Section>("agent");
-  const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[2];
+  const { screen, ticker, go } = useNav();
+  const runningJobs = useJobs((s) => s.jobs.filter((j) => j.phase === "running").length);
+  const analysisPhase = useAnalysisRun((s) => s.run.phase);
+  const drawerOpen = useCitation((s) => s.current !== null);
+  useRefetchOnBackendStart();
+
+  const title =
+    screen === "company" && ticker ? `Doanh nghiệp · ${ticker}` : (SCREENS.find((s) => s.id === screen)?.label ?? "");
 
   return (
-    <div className="app">
+    <div className={`app${drawerOpen ? " app--drawer" : ""}`}>
       <aside className="sidebar">
         <div className="brand">
           spinx<span>stock</span>
         </div>
         <nav>
-          {SECTIONS.map((s) => (
+          {SCREENS.map((s) => (
             <button
               key={s.id}
               type="button"
-              className={`nav-item${s.id === section ? " nav-item--active" : ""}`}
-              onClick={() => setSection(s.id)}
-              aria-current={s.id === section ? "page" : undefined}
+              className={`nav-item${s.id === screen ? " nav-item--active" : ""}`}
+              onClick={() => go(s.id)}
+              aria-current={s.id === screen ? "page" : undefined}
             >
-              {s.label}
+              <span>{s.label}</span>
+              {s.id === "company" && ticker && <span className="nav-item__meta">{ticker}</span>}
+              {s.id === "documents" && runningJobs > 0 && (
+                <span className="nav-item__badge" title="Tài liệu đang xử lý">
+                  {runningJobs}
+                </span>
+              )}
+              {s.id === "analysis" && (analysisPhase === "running" || analysisPhase === "starting") && (
+                <span className="nav-item__badge nav-item__badge--pulse" title="Đang phân tích">
+                  ●
+                </span>
+              )}
             </button>
           ))}
         </nav>
-        <p className="sidebar__note">Phân tích cơ bản cổ phiếu HOSE · HNX · UPCOM</p>
+        <p className="sidebar__note">
+          Phân tích cơ bản cổ phiếu HOSE · HNX · UPCOM. Giá cuối ngày.
+          {!inTauri && <span className="dev-tag">Chế độ trình duyệt (dev)</span>}
+        </p>
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <h1>{current.label}</h1>
+          <h1>{title}</h1>
           <SidecarBadge />
         </header>
         <main className="content">
-          {section === "agent" ? (
-            <AgentDemoPanel />
-          ) : (
-            <section className="panel placeholder">
-              <h2>{current.label}</h2>
-              <p>{current.note}</p>
-              <p className="hint">Sẽ làm ở {current.phase}.</p>
-            </section>
-          )}
+          {screen === "watchlist" && <WatchlistView />}
+          {screen === "company" && <CompanyView />}
+          {screen === "documents" && <DocumentsView />}
+          {screen === "analysis" && <AnalysisView />}
+          {screen === "settings" && <SettingsView />}
         </main>
-        <footer className="footer">
-          Thông tin chỉ phục vụ tham khảo, không phải khuyến nghị đầu tư.
-        </footer>
+        <footer className="footer">Thông tin chỉ phục vụ tham khảo, không phải khuyến nghị đầu tư.</footer>
       </div>
+      <CitationDrawer />
     </div>
   );
 }

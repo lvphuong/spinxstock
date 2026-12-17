@@ -16,6 +16,9 @@ dependencies = [
     "openpyxl>=3.1.5",
     "rapidocr>=3.10.1",
     "onnxruntime>=1.32.0",
+    "httpx>=0.27",
+    "anthropic>=2.21.0",
+    "tomli-w>=1.2",
 ]
 
 [project.scripts]
@@ -28,6 +31,11 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.8",
     "mypy>=1.13",
+    "pandas-stubs>=3.1.2.261202",
+    "types-openpyxl>=3.1.5.20261204",
+]
+package = [
+    "pyinstaller>=6.22.3",
 ]
 
 [build-system]
@@ -56,12 +64,18 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PT011"]
+"src/spinx_backend/documents/*taxonomy.py" = ["E501"]  # data tables: long labels and rules
+"src/spinx_backend/rag/store.py" = ["S608"]  # only "?" placeholders are formatted into SQL
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["spinx_backend.documents.pdf"]
+disallow_untyped_calls = false  # PyMuPDF ships no complete type hints
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

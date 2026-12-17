@@ -8,7 +8,17 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import Depends, FastAPI
 
-from spinx_backend.api import runs, system
+from spinx_backend.api import (
+    analytics,
+    documents,
+    financials,
+    market,
+    reports,
+    runs,
+    settings,
+    system,
+    watchlist,
+)
 from spinx_backend.errors import install_error_handlers
 from spinx_backend.runtime import Runtime
 from spinx_backend.security import make_auth_dependency
@@ -22,6 +32,7 @@ def create_app(runtime: Runtime) -> FastAPI:
         log.info("backend_started", version=runtime.version, data_dir=str(runtime.data_dir))
         yield
         await runtime.tasks.shutdown()
+        await runtime.aclose()
         log.info("backend_stopped")
 
     app = FastAPI(
@@ -37,4 +48,11 @@ def create_app(runtime: Runtime) -> FastAPI:
     install_error_handlers(app)
     app.include_router(system.router)
     app.include_router(runs.router)
+    app.include_router(documents.router)
+    app.include_router(financials.router)
+    app.include_router(market.router)
+    app.include_router(analytics.router)
+    app.include_router(reports.router)
+    app.include_router(watchlist.router)
+    app.include_router(settings.router)
     return app

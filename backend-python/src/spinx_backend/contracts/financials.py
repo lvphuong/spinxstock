@@ -121,3 +121,11 @@ class FinancialStatement(ContractModel):
     audit_status: AuditStatus = AuditStatus.UNKNOWN
     cash_flow_method: CashFlowMethod | None = None
     facts: list[FinancialFact] = Field(default_factory=list)
+
+
+class FinancialsView(ContractModel):
+    """The chosen fact per (line, period) across all ingested documents of one ticker."""
+
+    ticker: Ticker
+    scope: ReportScope
+    facts: list[FinancialFact] = Field(default_factory=list)

@@ -31,13 +31,21 @@ from spinx_backend.contracts.system import (
     BootstrapMessage,
     Handshake,
 )
-from spinx_backend.runtime import Runtime, Secrets
+from spinx_backend.platform_tweaks import (
+    disable_power_throttling,
+    patch_proactor_connection_lost,
+)
+from spinx_backend.runtime import Runtime
+from spinx_backend.runtime_secrets import Secrets
 from spinx_backend.tasks.manager import TaskManager
 
 log = structlog.stdlib.get_logger(__name__)
 
 STARTUP_TIMEOUT_S = 30.0
-
+# Idle keep-alive on the loopback connection. Must exceed the Rust client's pool idle timeout
+# (30 s, backend_client.rs): with uvicorn's default 5 s, the 5 s health check raced the server
+# closing the pooled connection and every other check failed ("error sending request").
+KEEP_ALIVE_S = 60
 
 MAX_BOOTSTRAP_BYTES = 1 << 20
 
@@ -129,6 +137,10 @@ async def serve(
     prepare_data_dir(data_dir)
     config_path = Path(boot.config_path) if boot.config_path else data_dir / "config/settings.toml"
     settings = load_settings(config_path)
+    # OCR of scanned statements is CPU-bound; Windows EcoQoS would otherwise run it on
+    # efficiency cores at a fraction of the speed while the window is in the background.
+    disable_power_throttling()
+    patch_proactor_connection_lost()
 
     server_ref: list[uvicorn.Server] = []
 
@@ -141,6 +153,7 @@ async def serve(
         settings=settings,
         auth_token=SecretStr(boot.auth_token),
         data_dir=data_dir,
+        config_path=config_path,
         secrets=Secrets.from_contract(boot.secrets),
         tasks=TaskManager(),
         request_shutdown=request_shutdown,
@@ -156,6 +169,7 @@ async def serve(
         access_log=False,
         lifespan="on",
         timeout_graceful_shutdown=5,
+        timeout_keep_alive=KEEP_ALIVE_S,
     )
     server = uvicorn.Server(config)
     server_ref.append(server)

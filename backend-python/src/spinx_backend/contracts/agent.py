@@ -24,6 +24,8 @@ from spinx_backend.contracts.common import ContractModel, ErrorBody, SourceRef, 
 class RunKind(StrEnum):
     DEMO = "demo"  # Phase 1 pipe test: synthetic events, no real data
     ANALYSIS = "analysis"  # Phase 3 agent
+    INGEST = "ingest"  # document ingest job (OCR + extraction), streamed like a run
+    INDEX = "index"  # rebuild the full-text/vector search index of one document
 
 
 class RunState(StrEnum):
@@ -90,6 +92,7 @@ class ArtifactKind(StrEnum):
     TABLE = "table"
     CHART = "chart"
     REPORT = "report"
+    DOCUMENT = "document"  # an ingested document; artifact_id = document id
 
 
 class RunStartedPayload(ContractModel):
@@ -143,6 +146,10 @@ class ToolResultPayload(ContractModel):
 class MessageDeltaPayload(ContractModel):
     type: Literal["message.delta"] = "message.delta"
     text: str
+    message_id: str | None = Field(
+        default=None,
+        description="Gom các đoạn của cùng một lượt trả lời (step_id của lượt đó).",
+    )
 
 
 class ArtifactCreatedPayload(ContractModel):

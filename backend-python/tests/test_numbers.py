@@ -105,7 +105,9 @@ def test_detect_unit_ignores_company_names() -> None:
 def test_scale_to_vnd() -> None:
     parsed = parse_amount("(1.234,5)")
     assert parsed is not None
-    assert scale_to_vnd(parsed, UnitScale(Decimal(1_000_000), "triệu đồng")) == Decimal(-1_234_500_000)
+    assert scale_to_vnd(parsed, UnitScale(Decimal(1_000_000), "triệu đồng")) == Decimal(
+        -1_234_500_000
+    )
 
 
 def test_fold_handles_ocr_noise() -> None:
@@ -135,6 +137,11 @@ def test_table_amount_repairs_are_flagged() -> None:
     assert middle is not None
     assert middle.value == Decimal(12_115_004_334_447)
     assert middle.repaired
+    stray = parse_table_amount("(24.615.031.864.1.40)")
+    assert stray is not None
+    assert stray.value == Decimal(-24_615_031_864_140)
+    assert stray.repaired
+    assert parse_table_amount("9.8531542:739.370") is None
     clean = parse_table_amount("(95.220.287.214)")
     assert clean is not None
     assert not clean.repaired

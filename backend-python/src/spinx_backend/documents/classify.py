@@ -68,9 +68,11 @@ def match_title(rows: list[Row], page_height: float) -> TitleMatch | None:
     for index, row in enumerate(rows):
         if row.y0 > page_height * TITLE_ZONE:
             break
-        folded = fold(row.text)
+        # The title often shares a line with the form reference on the right ("Mẫu B03a",
+        # "ngày 31 tháng 12 năm 2014 của..."): try the whole line and each box on its own.
+        candidates = {fold(row.text)} | {fold(b.text) for b in row.boxes}
         for statement, phrases in TITLE_PHRASES.items():
-            for phrase in phrases:
+            for phrase, folded in ((p, f) for p in phrases for f in candidates):
                 if len(folded) > len(phrase) + 40:  # prose that mentions a statement
                     continue
                 score = _best_window(folded, phrase)
@@ -96,6 +98,7 @@ def match_title(rows: list[Row], page_height: float) -> TitleMatch | None:
 
 _DATE_WORDS = re.compile(r"ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*n\w{0,2}m?\s*(\d{4})")
 _DATE_SLASH = re.compile(r"\b(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})\b")
+_DATE_FOLDED = re.compile(r"\b(\d{1,2}) (\d{1,2}) (\d{4})\b")  # "30/09/2026" after fold()
 _RANGE = re.compile(
     r"tu\s*ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*n\w{0,2}m?\s*(\d{4}).{0,12}?"
     r"(?:den|d[e]?n)\s*ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*n\w{0,2}m?\s*(\d{4})"
@@ -114,7 +117,7 @@ def find_dates(folded: str) -> list[dt.date]:
     for d, m, y in _DATE_WORDS.findall(folded):
         if (date := _safe_date(y, m, d)) is not None:
             out.append(date)
-    for d, m, y in _DATE_SLASH.findall(folded):
+    for d, m, y in _DATE_SLASH.findall(folded) or _DATE_FOLDED.findall(folded):
         if (date := _safe_date(y, m, d)) is not None:
             out.append(date)
     return out
@@ -146,7 +149,8 @@ def detect_report_period(texts: list[str]) -> ReportPeriod | None:
     ranges: list[ReportPeriod] = []
     ends: list[dt.date] = []
     annual_hint = False
-    for text in texts:
+    # Joined as well: "từ ngày ..." and "đến ngày ..." are often on two lines.
+    for text in [*texts, " ".join(texts)]:
         folded = fold(text)
         for match in _RANGE.finditer(folded):
             start = _safe_date(match.group(3), match.group(2), match.group(1))
@@ -186,7 +190,10 @@ def period_id_for(end: dt.date, months: int, semiannual_doc: bool = False) -> st
 
 
 def point_period_id(date: dt.date, report: ReportPeriod | None, semiannual_doc: bool) -> str | None:
-    """PeriodId for a balance at ``date``: the period that ends on it."""
+    """PeriodId for a balance at ``date``: the period that ends on it. An opening balance at
+    01/01 is the closing balance of the previous year (TT99 comparatives are dated 01/01/2026)."""
+    if (date.month, date.day) == (1, 1):
+        date = date - dt.timedelta(days=1)
     if (date.month, date.day) == (12, 31):
         return f"{date.year}FY"
     if (date.month, date.day) == (6, 30) and semiannual_doc:
@@ -204,8 +211,10 @@ def detect_regime(texts: list[str], report: ReportPeriod | None) -> AccountingRe
     """Template family. Banks and securities firms by their form codes / vocabulary; enterprises
     by circular reference, else by fiscal year (TT99 is mandatory from FY2026)."""
     joined = " ".join(fold(t) for t in texts)
-    if re.search(r"\btctd\b", joined) or "to chuc tin dung" in joined or (
-        "cho vay khach hang" in joined and "tien gui cua khach hang" in joined
+    if (
+        re.search(r"\btctd\b", joined)
+        or "to chuc tin dung" in joined
+        or ("cho vay khach hang" in joined and "tien gui cua khach hang" in joined)
     ):
         return AccountingRegime.BANK_SBV
     if re.search(r"\bctck\b", joined) or "cong ty chung khoan" in joined:
@@ -214,21 +223,32 @@ def detect_regime(texts: list[str], report: ReportPeriod | None) -> AccountingRe
         return AccountingRegime.INSURANCE
     if re.search(r"\b99\s*2025\s*tt\s*btc\b", joined):
         return AccountingRegime.TT99_2025
-    if re.search(r"\b200\s*2014\s*tt\s*btc\b", joined) and (report is None or report.end.year < 2026):
+    if re.search(r"\b200\s*2014\s*tt\s*btc\b", joined) and (
+        report is None or report.end.year < 2026
+    ):
         return AccountingRegime.TT200_2014
     if report is not None:
-        return AccountingRegime.TT99_2025 if report.end.year >= 2026 else AccountingRegime.TT200_2014
+        return (
+            AccountingRegime.TT99_2025 if report.end.year >= 2026 else AccountingRegime.TT200_2014
+        )
     if "bao cao tinh hinh tai chinh" in joined:
         return AccountingRegime.TT99_2025
     return AccountingRegime.TT200_2014
 
 
+_AUDITED = re.compile(
+    r"bao cao kiem toan d\w{0,2}c? l\w{0,2}p|y kien cua kiem toan vien|da (?:duoc )?kiem toan"
+    r"|chung toi da kiem toan"
+)
+_REVIEWED = re.compile(r"cong tac soat xet|bao cao soat xet|da (?:duoc )?soat xet")
+
+
 def detect_audit_status(texts: list[str]) -> AuditStatus:
     joined = " ".join(fold(t) for t in texts)
-    if "bao cao kiem toan doc lap" in joined or "da duoc kiem toan" in joined:
-        return AuditStatus.AUDITED
-    if "bao cao ket qua cong tac soat xet" in joined or "soat xet" in joined:
+    if _REVIEWED.search(joined):
         return AuditStatus.REVIEWED
+    if _AUDITED.search(joined):
+        return AuditStatus.AUDITED
     return AuditStatus.UNAUDITED if joined else AuditStatus.UNKNOWN
 
 

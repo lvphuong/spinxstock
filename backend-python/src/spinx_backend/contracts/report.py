@@ -57,3 +57,27 @@ class Report(ContractModel):
     risks_disclaimer: ReportSection = Field(description="(3) Rủi ro và miễn trừ trách nhiệm.")
     citations: list[Citation] = Field(default_factory=list)
     grounding: GroundingCheck
+
+
+class ReportSummary(ContractModel):
+    id: str
+    ticker: Ticker | None = None
+    title: str
+    created_at: datetime
+    provider: str
+    model: str
+    grounding_passed: bool
+    citation_count: int = Field(ge=0)
+
+    @classmethod
+    def of(cls, report: Report) -> ReportSummary:
+        return cls(
+            id=report.id,
+            ticker=report.ticker,
+            title=report.title,
+            created_at=report.created_at,
+            provider=report.provider,
+            model=report.model,
+            grounding_passed=report.grounding.passed,
+            citation_count=len(report.citations),
+        )

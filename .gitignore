@@ -12,6 +12,8 @@ backend-python/dist/
 # --- Node / frontend ---
 node_modules/
 frontend-rust/dist/
+frontend-rust/e2e-results/
+frontend-rust/playwright-report/
 *.tsbuildinfo
 
 # --- Rust / Tauri ---
@@ -34,5 +36,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# Downloaded sample documents (fetched by spinx_backend.tools.fetch_samples)
+# Public sample statements + their OCR page cache (see README, "Kiểm tra")
 /samples/

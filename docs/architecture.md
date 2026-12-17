@@ -9,6 +9,7 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 │                                                                           │
 │  Lõi Rust (src-tauri)                                                     │
 │    commands/   lệnh cho webview (không lộ token)                          │
+│    api_routes.rs  danh sách trắng route cho api_request                   │
 │    sidecar/    spawn, handshake, health, restart, Job Object              │
 │    backend_client.rs  HTTP client (reqwest, chỉ loopback)                 │
 │    sse.rs      đọc SSE, kiểm tra envelope, nối lại, đẩy về Channel        │
@@ -19,8 +20,11 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 │  api/        FastAPI /v1/…                                                │
 │  tasks/      TaskManager: run agent, job ingest, buffer sự kiện, huỷ       │
 │  contracts/  Pydantic: nguồn duy nhất của hợp đồng dữ liệu                │
-│  providers/  LLMProvider · EmbeddingProvider · MarketDataProvider         │
-│  (GĐ2+) ingest BCTC, chỉ mục RAG, bộ tính chỉ số (pandas), agent + tools  │
+│  providers/  LLMProvider · EmbeddingProvider · MarketDataProvider (DNSE)  │
+│  documents/  PDF/Excel → OCR → bảng → chuẩn hoá → đẳng thức → fact        │
+│  analytics/  bộ tính chỉ số (pandas/NumPy) · storage/ SQLite             │
+│  rag/        chia đoạn theo trang · FTS5 + vector · tìm kết hợp (RRF)     │
+│  agent/      tools · sổ trích dẫn · calc · kiểm tra số liệu (grounding)   │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -29,9 +33,10 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 1. **Không bịa số.** Thiếu số liệu → `value: null`, `status: "missing"`; UI hiển thị “Chưa có dữ liệu”.
    `FinancialFact` từ chối mọi giá trị không có `sources`.
 2. **Trích dẫn bắt buộc.** Mỗi số liệu mang `sources: SourceRef[]`: tài liệu (file, kỳ, trang, bảng, ô),
-   API (provider, dataset, nguồn gốc KBS/VCI, thời điểm lấy) hoặc phép tính (`formula_id` + các fact đầu vào).
+   API (provider, dataset, nguồn gốc, tham số, thời điểm lấy) hoặc phép tính (`formula_id` + các fact đầu vào).
 3. **LLM không làm toán.** Chỉ số được tính bằng pandas/numpy trong backend; LLM chỉ đọc kết quả có nguồn.
-   Từ GĐ3, `GroundingCheck` đối chiếu mọi con số trong báo cáo với dữ liệu đã có nguồn.
+   Từ GĐ3, agent chỉ được tính qua công cụ `calc` trên mã trích dẫn, và `GroundingCheck` đối chiếu
+   mọi con số trong báo cáo với dữ liệu đã truy xuất (ADR 0008).
 4. **Tách bạch:** `Report` có đúng ba phần: dữ kiện → phân tích → rủi ro + tuyên bố miễn trừ.
 5. **Tiền tệ là chuỗi thập phân, đơn vị VND** (`DecimalStr`) để không mất chính xác khi qua JS (> 2^53).
    Đơn vị gốc trên BCTC (“triệu đồng”, “tỷ đồng”) được giữ ở `original_unit` / `original_text`.
@@ -45,9 +50,9 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 | Thư mục | Nội dung |
 |---|---|
 | `config/settings.toml` | cấu hình (LLM, agent profile, embeddings, market, tools). **Không chứa API key** |
-| `db/` | SQLite (GĐ2) |
-| `vectors/` | chỉ mục vector, ghi rõ model embedding đã dùng |
-| `documents/` | file gốc, đặt tên theo SHA-256 |
+| `db/spinx.sqlite` | tài liệu, fact đã bóc tách, cache giá/khối ngoại/hồ sơ, đoạn văn + FTS5 + vector (ghi rõ `model_id` embedding), báo cáo phân tích (WAL) |
+| `vectors/` | dự phòng (GĐ3 lưu vector trong SQLite) |
+| `documents/` | file gốc `<sha256>.pdf\|.xlsx`; `.ocr-cache/<sha256>/` kết quả OCR từng trang |
 | `models/` | model embedding/LLM cục bộ |
 | `logs/` | `app.YYYY-MM-DD.log` (Rust, JSON, giữ 14 ngày; gồm cả log stderr của Python) |
 
@@ -55,7 +60,10 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 
 `pydantic-settings`: giá trị mặc định ← `settings.toml` ← biến môi trường `SPINX_*` (lồng bằng `__`,
 ví dụ `SPINX_LLM__MODEL`). Mặc định LLM: Anthropic, `claude-opus-5-5`; có thể chuyển sang model cục bộ.
-Mỗi agent có thể có profile riêng (`[llm.agents.<tên>]`), mỗi tool có cấu hình riêng (`[tools.<tên>]`).
+Mỗi agent có thể có profile riêng (`[agents.<tên>]`: provider, model, effort, max_tokens), mỗi tool có
+cấu hình riêng (`[tools.<tên>]`: enabled, timeout_s). Model cục bộ: `[llm] local_model`, `local_num_ctx`
+(Ollama). Embedding: `[embeddings] provider = "local"` (bge-m3 qua Ollama) hoặc `"api"` (Voyage). RAG: `[rag]`.
+Fallback phía máy chủ khi Claude từ chối vì chính sách: `[llm] fallbacks = true` (mặc định).
 
 ## Logging
 
@@ -69,9 +77,9 @@ Mỗi agent có thể có profile riêng (`[llm.agents.<tên>]`), mỗi tool có
 | GĐ | Nội dung |
 |---|---|
 | 1 | Kiến trúc, hợp đồng IPC, vòng đời sidecar, demo stream (**xong**) |
-| 2 | Dữ liệu thị trường (vnstock), ingest + bóc tách BCTC, bộ tính chỉ số |
-| 3 | Agent (Claude + tools), RAG, kiểm tra trích dẫn/số liệu |
-| 4 | Giao diện thật: watchlist, tài liệu, dashboard, báo cáo, cài đặt (API key, model) |
-| 5 | Đóng gói (PyInstaller sidecar + NSIS/MSI), kiểm thử tổng thể |
+| 2 | Dữ liệu thị trường (DNSE OpenAPI), ingest + bóc tách BCTC (PDF/OCR/Excel), bộ tính chỉ số (**xong**) |
+| 3 | Agent (Claude/Ollama + tools), RAG, kiểm tra trích dẫn/số liệu (**xong**) |
+| 4 | Giao diện thật: watchlist, doanh nghiệp (tổng quan/BCTC/chỉ số), tài liệu, phân tích AI + báo cáo, cài đặt (API key, model) (**xong**) |
+| 5 | Đóng gói (PyInstaller sidecar + NSIS/MSI), kiểm thử tổng thể trên app thật, hồi quy trên BCTC FPT/HPG/VCB/TCB ([ADR 0010](adr/0010-packaging-and-e2e.md)) (**xong, chờ xác nhận**) |
 
 Quyết định kiến trúc: [`docs/adr/`](adr/). Giao thức: [`ipc-protocol.md`](ipc-protocol.md).

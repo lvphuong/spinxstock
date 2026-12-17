@@ -18,13 +18,21 @@ numbers on the first or the last line; without codes the numbers sit on the last
 
 from __future__ import annotations
 
+import itertools
 import re
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from spinx_backend.contracts.financials import ReportScope, StatementType
 from spinx_backend.documents.classify import TitleMatch, match_title
-from spinx_backend.documents.layout import PageText, Row, TextBox, group_rows, median_height
+from spinx_backend.documents.layout import (
+    PageText,
+    Row,
+    RowRef,
+    TextBox,
+    group_rows,
+    median_height,
+)
 from spinx_backend.documents.numbers import (
     NumberStyle,
     ParsedAmount,
@@ -47,7 +55,7 @@ _STOP_RE = re.compile(
     r"^(?:nguoi l\w{0,2}p|nguoi phe duy\w{0,2}t|k\w toan tr\w{0,3}ng|t\w{0,2}ng giam d\w{0,2}c"
     r"|giam d\w{0,2}c|lap ngay|chu ky|ha n\w{0,2}i\s*,?\s*(?:viet nam|ngay)|tp\.? ho chi minh)"
 )
-_OFF_BALANCE = ("chi tieu ngoai bang", "chi tieu ngoai bao cao tinh hinh tai chinh")
+_OFF_BALANCE = ("chi tieu ngoai bang", "chi tieu ngoai bao cao tinh hinh")
 _GROUP_WORDS = ("quy", "luy ke", "tu dau nam", "6 thang", "9 thang")
 
 
@@ -109,6 +117,8 @@ class PageTable:
     rows: list[StatementRow]
     has_code_column: bool
     warnings: list[str] = field(default_factory=list)
+    page_label: str | None = None
+    row_ref: RowRef | None = None
 
 
 @dataclass(slots=True)
@@ -127,13 +137,41 @@ class _VisualRow:
 # ------------------------------------------------------------------------------ geometry helpers
 
 
+_GLUED = re.compile(r"\(\d{1,3}(?:[.,]\d{3})+\)|-?\d{1,3}(?:[.,]\d{3})+|-")
+
+
+def _split_glued(token: str) -> list[str] | None:
+    """ "(a)(b)" glued at a parenthesis → ["(a)", "(b)"]. Numbers glued without a parenthesis at
+    the joint ("1.2342.345") are ambiguous and are not split."""
+    glued = _GLUED.findall(token)
+    if not glued or "".join(glued) != token:
+        return None
+    if all(a.endswith(")") or b.startswith("(") for a, b in itertools.pairwise(glued)):
+        return glued
+    return None
+
+
+def _amount_tokens(text: str, style: NumberStyle) -> list[str] | None:
+    """Split a box holding several amounts, separated by spaces and/or glued at parentheses."""
+    out: list[str] = []
+    for word in text.split():
+        parts = _split_glued(word)
+        if parts is None:
+            return None
+        out.extend(parts)
+    if len(out) >= 2 and all(is_strong_amount(t, style) for t in out):
+        return out
+    return None
+
+
 def split_merged_amounts(boxes: list[TextBox], style: NumberStyle) -> list[TextBox]:
-    """OCR sometimes returns two adjacent amounts as one line box
-    ("13.043.632.833.797 11.069.666.417.819"); split it by character position."""
+    """OCR sometimes returns adjacent amounts as one line box ("13.043.632.833.797
+    11.069.666.417.819", "(14.607.166.041.086)(23.862.760.654.722)"); split it by character
+    position."""
     out: list[TextBox] = []
     for box in boxes:
-        tokens = box.text.split()
-        if len(tokens) < 2 or not all(is_strong_amount(t, style) for t in tokens):
+        tokens = _amount_tokens(box.text, style)
+        if tokens is None:
             out.append(box)
             continue
         total = len(box.text)
@@ -208,13 +246,15 @@ def find_code_column(
         (b.cx, b)
         for r in rows
         for b in r.boxes
-        if CODE_RE.match(b.text.strip()) and b.x1 <= first_value_x0 + 2
+        if CODE_RE.match(_clean_code(b.text.strip())) and b.x1 <= first_value_x0 + 2
     ]
     clusters = [c for c in _cluster_1d(candidates, 12.0) if len(c) >= MIN_COLUMN_MEMBERS]
     if not clusters:
         return None
     value_rows = [r for r in rows if _has_value(r, columns, style)]
-    headers = [b for r in rows for b in r.boxes if re.fullmatch(r"m\w?(\s+s\w{0,2})?", fold(b.text))]
+    headers = [
+        b for r in rows for b in r.boxes if re.fullmatch(r"m\w?(\s+s\w{0,2})?", fold(b.text))
+    ]
     for cluster in sorted(clusters, key=len, reverse=True):
         x0 = min(b.x0 for b in cluster) - 3
         x1 = max(b.x1 for b in cluster) + 3
@@ -243,24 +283,79 @@ def _first_data_row(
     return len(rows)
 
 
+_TRAILING_CODE = re.compile(r"^(?P<label>.*[^\d\s])\s*(?P<code>\d{2,3}[a-z]?)$")
+
+
+def _split_glued_code(boxes: list[TextBox], code_span: tuple[float, float]) -> list[TextBox]:
+    """A label box running into the code column ("...quy đổi ngoại tệ61"): split the code off."""
+    out: list[TextBox] = []
+    for box in boxes:
+        m = _TRAILING_CODE.match(box.text.strip())
+        if m is None or not (
+            box.x0 < code_span[0] - 10 and code_span[0] <= box.x1 <= code_span[1] + 6
+        ):
+            out.append(box)
+            continue
+        code_x0 = max(code_span[0] - 2, box.x1 - (code_span[1] - code_span[0]) - 4)
+        out.append(replace(box, x1=code_x0 - 1, text=m["label"]))
+        out.append(replace(box, x0=code_x0, text=m["code"]))
+    return out
+
+
+def _clean_code(text: str) -> str:
+    """Stray punctuation inside a printed code ("1.35" for 135, "26'b")."""
+    cleaned = re.sub(r"[.,'`´\-]", "", text)
+    return cleaned if len(text) <= 5 and cleaned != text else text
+
+
+def _overlapping(box: TextBox, columns: list[Column]) -> list[Column]:
+    """Columns under a header box: overlap of 30 % of the box, or of half the column."""
+    width = max(box.x1 - box.x0, 1.0)
+    return [
+        c
+        for c in columns
+        if (ov := min(box.x1, c.x1) - max(box.x0, c.x0)) > 0.3 * width
+        or ov > 0.5 * max(c.x1 - c.x0, 1.0)
+    ]
+
+
+_HEADER_PIECE = re.compile(
+    r"n\w{0,2}m\s*nay|n\w{0,2}m\s*tr\w{0,3}c|\d{1,2}/\d{1,2}/\d{4}|\b(?:19|20)\d{2}\b",
+    re.IGNORECASE,
+)
+
+
+def _split_header(text: str, n_columns: int) -> list[str] | None:
+    """One OCR box over several columns holding one header per column ("Năm nay Năm trước",
+    "30/9/2026 31/12/2025"): split it when the pieces are exactly one per column."""
+    pieces = _HEADER_PIECE.findall(text)
+    if len(pieces) != n_columns or _HEADER_PIECE.sub("", text).strip():
+        return None
+    return pieces
+
+
 def _assign_headers(header_rows: list[Row], columns: list[Column]) -> None:
+    """Header text over exactly one column is that column's own header; text over several
+    columns is spanning context. Group words ("Quý III", "Lũy kế", "9 tháng") over several
+    columns, or over none (centred in a gap), become the group of the nearest columns."""
     first_x0 = min(c.x0 for c in columns)
     for row in header_rows:
-        groups = [b for b in row.boxes if any(w in fold(b.text).split() or w in fold(b.text) for w in _GROUP_WORDS)]
-        if groups:
-            for col in columns:
-                nearest = min(groups, key=lambda g: abs(g.cx - col.center))
-                col.group = f"{col.group} {nearest.text}".strip()
         for box in row.boxes:
-            if box in groups or box.x0 < first_x0 - 40:  # document-level text, not a header
+            if box.x0 < first_x0 - 40:  # document-level text, not a column header
                 continue
-            width = max(box.x1 - box.x0, 1.0)
-            hits = [
-                c for c in columns if min(box.x1, c.x1) - max(box.x0, c.x0) > 0.3 * width
-            ]
+            hits = _overlapping(box, columns)
+            is_group = any(w in fold(box.text) for w in _GROUP_WORDS)
+            pieces = _split_header(box.text, len(hits)) if len(hits) > 1 else None
             if len(hits) == 1:
                 hits[0].own.append(box.text)
-            elif len(hits) > 1:
+            elif pieces is not None:
+                for col, piece in zip(sorted(hits, key=lambda c: c.x0), pieces, strict=True):
+                    col.own.append(piece)
+            elif is_group:
+                targets = hits or sorted(columns, key=lambda c: abs(c.center - box.cx))[:2]
+                for col in targets:
+                    col.group = f"{col.group} {box.text}".strip()
+            else:
                 for col in hits:
                     col.spanning.append(box.text)
 
@@ -295,6 +390,17 @@ def extract_page_table(
     first_value_x0 = min(c.x0 for c in columns)
     code_span = None if expect_codes is False else find_code_column(body, columns, style)
     first_data = _first_data_row(rows, title.row_index + 1, columns, style, code_span)
+    if code_span is None:
+        # Without codes the numbers sit on the last line of a wrapped label: pull the label
+        # lines right above the first value row out of the header.
+        line_gap = 2.2 * median_height([b for r in rows for b in r.boxes])
+        while (
+            first_data - 1 > title.row_index
+            and all(b.x1 < first_value_x0 - 4 for b in rows[first_data - 1].boxes)
+            and rows[first_data].cy - rows[first_data - 1].cy <= line_gap
+            and not _is_heading(rows[first_data - 1].text)
+        ):
+            first_data -= 1
     header_rows = rows[title.row_index + 1 : first_data]
     _assign_headers(header_rows, columns)
     header_lines = [r.text for r in rows[: title.row_index + 1]] + [r.text for r in header_rows]
@@ -309,7 +415,11 @@ def extract_page_table(
             None,
         )
     form = next(
-        (line for line in header_lines if re.search(r"\bm\w{0,2}u\s*s\w{0,2}\b|\btctd\b", fold(line))),
+        (
+            line
+            for line in header_lines
+            if re.search(r"\bm\w{0,2}u\s*s\w{0,2}\b|\btctd\b", fold(line))
+        ),
         None,
     )
 
@@ -325,18 +435,23 @@ def extract_page_table(
             warnings.append("Bỏ qua phần chỉ tiêu ngoài bảng ở cuối trang.")
             break
         vr = _VisualRow(row)
-        for box in row.boxes:
+        boxes = _split_glued_code(row.boxes, code_span) if code_span else row.boxes
+        for box in boxes:
             text = box.text.strip()
             col = _assign_cell(box, columns) if box.x1 > first_value_x0 - 4 else None
-            if col is not None and col not in vr.cells and parse_table_amount(text, style) is not None:
+            if (
+                col is not None
+                and col not in vr.cells
+                and parse_table_amount(text, style) is not None
+            ):
                 vr.cells[col] = box
             elif (
                 code_span is not None
                 and vr.code is None
-                and CODE_RE.match(text)
+                and CODE_RE.match(code := _clean_code(text))
                 and code_span[0] <= box.cx <= code_span[1]
             ):
-                vr.code = box
+                vr.code = box if code == text else replace(box, text=code)
             elif (
                 vr.note is None
                 and NOTE_RE.match(text)
@@ -348,6 +463,14 @@ def extract_page_table(
                 vr.label_boxes.append(box)
             elif col is not None and sum(ch.isdigit() for ch in text) * 2 >= len(text):
                 vr.cells.setdefault(col, box)  # a number in a value column, but unreadable
+        if (
+            vr.cells
+            and not vr.label_boxes
+            and vr.code is None
+            and len(vr.cells) == 1
+            and not any(is_strong_amount(b.text, style) for b in vr.cells.values())
+        ):
+            continue  # a lone small number with no label: the page number in the footer
         visual.append(vr)
 
     table_rows: list[StatementRow] = []
@@ -391,6 +514,8 @@ def extract_page_table(
         rows=table_rows,
         has_code_column=code_span is not None,
         warnings=warnings,
+        page_label=page.label,
+        row_ref=page.row_ref,
     )
 
 
@@ -447,6 +572,15 @@ def _build_items(
             continue
         if not vr.label or _is_heading(vr.label) or vr.label.rstrip().endswith(":"):
             pending = []
+        elif (
+            vr.label[:1].islower()
+            and not pending
+            and anchors
+            and vr.row.cy - anchors[-1].row.cy <= 1.3 * spacing
+        ):
+            # A line starting in lower case continues the item above (numbers on its first
+            # line, e.g. "...tại thời điểm" / "đầu năm"); otherwise it opens the item below.
+            members[id(anchors[-1])].append(vr)
         else:
             pending.append(vr)
     if has_codes:
@@ -471,5 +605,5 @@ def _build_items(
 
 def _row_spacing(visual: list[_VisualRow]) -> float | None:
     ys = [vr.row.cy for vr in visual if vr.cells or vr.code is not None]
-    gaps = [b - a for a, b in zip(ys, ys[1:], strict=False) if b > a]
+    gaps = [b - a for a, b in itertools.pairwise(ys) if b > a]
     return statistics.median(gaps) if gaps else None

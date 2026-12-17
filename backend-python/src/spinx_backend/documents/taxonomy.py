@@ -42,14 +42,15 @@ class Rule:
     text: str
 
 
-_RULE_TERM = re.compile(r"([+-])\s*(\|?)(\w+)\|?")
+_RULE_TERM = re.compile(r"([+-])\s*(\|?)([\w.]+)\|?")
 
 
 def parse_rule(text: str) -> Rule:
     target, expr = (part.strip() for part in text.split("=", 1))
     expr = expr if expr.startswith(("+", "-")) else f"+ {expr}"
     terms = tuple(
-        Term(1 if sign == "+" else -1, code, bool(bar)) for sign, bar, code in _RULE_TERM.findall(expr)
+        Term(1 if sign == "+" else -1, code, bool(bar))
+        for sign, bar, code in _RULE_TERM.findall(expr)
     )
     return Rule(target, terms, text)
 
@@ -205,6 +206,22 @@ _BS_TT99: list[tuple[str, str, str]] = [
     ("216", "DOUBTFUL_RECEIVABLES_PROVISION_LT", "Dự phòng phải thu dài hạn khó đòi"),
     ("230", "BIOLOGICAL_ASSETS_LT", "Tài sản sinh học dài hạn"),
     ("231", "LIVESTOCK_PERIODIC", "Súc vật nuôi cho sản phẩm định kỳ"),
+    (
+        "232",
+        "LIVESTOCK_PERIODIC_IMMATURE",
+        "Súc vật nuôi cho sản phẩm định kỳ chưa đến giai đoạn trưởng thành",
+    ),
+    (
+        "233",
+        "LIVESTOCK_PERIODIC_MATURE",
+        "Súc vật nuôi cho sản phẩm định kỳ đến giai đoạn trưởng thành",
+    ),
+    ("234", "LIVESTOCK_PERIODIC_MATURE_COST", "Nguyên giá súc vật nuôi trưởng thành"),
+    (
+        "235",
+        "LIVESTOCK_PERIODIC_MATURE_DEPRECIATION",
+        "Giá trị khấu hao lũy kế súc vật nuôi trưởng thành",
+    ),
     ("236", "LIVESTOCK_SINGLE_HARVEST_LT", "Súc vật nuôi lấy sản phẩm một lần dài hạn"),
     ("237", "SEASONAL_CROPS_LT", "Cây trồng theo mùa vụ hoặc lấy sản phẩm một lần dài hạn"),
     ("238", "BIOLOGICAL_ASSETS_LT_PROVISION", "Dự phòng tổn thất tài sản sinh học dài hạn"),
@@ -302,7 +319,11 @@ _CF_INDIRECT: list[tuple[str, str, str]] = [
     ("01", "PROFIT_BEFORE_TAX", "Lợi nhuận trước thuế"),
     ("02", "DEPRECIATION_AMORTISATION", "Khấu hao TSCĐ và BĐSĐT"),
     ("03", "PROVISIONS", "Các khoản dự phòng"),
-    ("04", "FX_REVALUATION_GAIN_LOSS", "Lãi, lỗ chênh lệch tỷ giá do đánh giá lại khoản mục tiền tệ"),
+    (
+        "04",
+        "FX_REVALUATION_GAIN_LOSS",
+        "Lãi, lỗ chênh lệch tỷ giá do đánh giá lại khoản mục tiền tệ",
+    ),
     ("05", "INVESTING_GAIN_LOSS", "Lãi, lỗ từ hoạt động đầu tư"),
     ("06", "INTEREST_EXPENSE", "Chi phí lãi vay / chi phí đi vay"),
     ("07", "OTHER_ADJUSTMENTS", "Các khoản điều chỉnh khác"),
@@ -354,8 +375,12 @@ _ENTERPRISE_REGIMES = (AccountingRegime.TT200_2014, AccountingRegime.TT99_2025)
 LINE_DEFS: dict[tuple[AccountingRegime, StatementType], dict[str, LineDef]] = {
     (AccountingRegime.TT200_2014, StatementType.BALANCE_SHEET): _defs("BS", _BS_COMMON + _BS_TT200),
     (AccountingRegime.TT99_2025, StatementType.BALANCE_SHEET): _defs("BS", _BS_COMMON + _BS_TT99),
-    (AccountingRegime.TT200_2014, StatementType.INCOME_STATEMENT): _defs("IS", _IS_COMMON + _IS_TT200),
-    (AccountingRegime.TT99_2025, StatementType.INCOME_STATEMENT): _defs("IS", _IS_COMMON + _IS_TT99),
+    (AccountingRegime.TT200_2014, StatementType.INCOME_STATEMENT): _defs(
+        "IS", _IS_COMMON + _IS_TT200
+    ),
+    (AccountingRegime.TT99_2025, StatementType.INCOME_STATEMENT): _defs(
+        "IS", _IS_COMMON + _IS_TT99
+    ),
 }
 CASH_FLOW_DEFS: dict[str, dict[str, LineDef]] = {
     "indirect": _defs("CF", _CF_INDIRECT + _CF_COMMON),
@@ -406,6 +431,8 @@ _BS_RULES_TT99 = [
     "224 = 225 + 226",
     "227 = 228 + 229",
     "220 = 221 + 224 + 227",
+    "231 = 232 + 233",
+    "233 = 234 + 235",
     "230 = 231 + 236 + 237 + 238",
     "240 = 241 + 242",
     "250 = 251 + 252",
@@ -423,7 +450,15 @@ _BS_RULES_TT99 = [
     "440 = 280",
 ]
 _IS_RULES_COMMON_HEAD = ["10 = 01 - |02|", "20 = 10 - |11|"]
-_IS_RULES_COMMON_TAIL = ["40 = 31 - |32|", "50 = 30 + 40", "60 = 50 - 51 - 52", "60 = 61 + 62"]
+_IS_RULES_COMMON_TAIL = [
+    "40 = 31 - |32|",
+    "50 = 30 + 40",
+    # Deferred tax keeps its sign (income in parentheses); some companies instead print every
+    # expense line negative, which flips both tax lines: the second variant covers that.
+    "60 = 50 - |51| - 52",
+    "60 = 50 + 51 + 52",
+    "60 = 61 + 62",
+]
 _IS_RULES = {
     AccountingRegime.TT200_2014: [
         *_IS_RULES_COMMON_HEAD,
@@ -451,16 +486,16 @@ CASH_FLOW_RULES: dict[str, list[Rule]] = {
             *_CF_RULES_TAIL,
         ]
     ],
-    "direct": [
-        parse_rule(r) for r in ["20 = 01 + 02 + 03 + 04 + 05 + 06 + 07", *_CF_RULES_TAIL]
-    ],
+    "direct": [parse_rule(r) for r in ["20 = 01 + 02 + 03 + 04 + 05 + 06 + 07", *_CF_RULES_TAIL]],
 }
 
 RULES: dict[tuple[AccountingRegime, StatementType], list[Rule]] = {
     (AccountingRegime.TT200_2014, StatementType.BALANCE_SHEET): [
         parse_rule(r) for r in _BS_RULES_TT200
     ],
-    (AccountingRegime.TT99_2025, StatementType.BALANCE_SHEET): [parse_rule(r) for r in _BS_RULES_TT99],
+    (AccountingRegime.TT99_2025, StatementType.BALANCE_SHEET): [
+        parse_rule(r) for r in _BS_RULES_TT99
+    ],
     **{
         (regime, StatementType.INCOME_STATEMENT): [parse_rule(r) for r in rules]
         for regime, rules in _IS_RULES.items()

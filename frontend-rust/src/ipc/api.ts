@@ -1,0 +1,209 @@
+// Typed calls to the sidecar routes the UI uses, and their React Query hooks.
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+
+import { useSidecarStore, isBackendUsable } from "../features/system/sidecarStore";
+import { apiRequest } from "./commands";
+import type {
+  CompanyProfile,
+  DocumentDetail,
+  DocumentIngestRequest,
+  DocumentListItem,
+  EditableSettings,
+  FinancialsView,
+  ForeignTradingDay,
+  Health,
+  MarketStatus,
+  MetricSet,
+  PriceBarEOD,
+  Report,
+  ReportScope,
+  ReportSummary,
+  RunCreated,
+  SettingsView,
+  WatchlistItem,
+} from "./generated/contracts";
+
+export const api = {
+  health: () => apiRequest<Health>("GET", "/v1/health"),
+
+  watchlist: (refresh = false) =>
+    apiRequest<WatchlistItem[]>("GET", "/v1/watchlist", { query: { refresh } }),
+  addToWatchlist: (ticker: string) => apiRequest<WatchlistItem>("PUT", `/v1/watchlist/${ticker}`),
+  removeFromWatchlist: (ticker: string) => apiRequest<null>("DELETE", `/v1/watchlist/${ticker}`),
+
+  documents: (ticker?: string) =>
+    apiRequest<DocumentListItem[]>("GET", "/v1/documents", { query: { ticker } }),
+  document: (id: string) => apiRequest<DocumentDetail>("GET", `/v1/documents/${id}`),
+  ingest: (request: DocumentIngestRequest) =>
+    apiRequest<RunCreated>("POST", "/v1/documents", { body: request }),
+  deleteDocument: (id: string) => apiRequest<null>("DELETE", `/v1/documents/${id}`),
+  rebuildIndex: (id: string) => apiRequest<RunCreated>("POST", `/v1/documents/${id}/index`),
+
+  financials: (ticker: string, scope: ReportScope) =>
+    apiRequest<FinancialsView>("GET", `/v1/financials/${ticker}`, { query: { scope } }),
+  metrics: (ticker: string, scope: ReportScope) =>
+    apiRequest<MetricSet>("GET", `/v1/analytics/${ticker}`, { query: { scope } }),
+
+  marketStatus: () => apiRequest<MarketStatus>("GET", "/v1/market/status"),
+  profile: (ticker: string, refresh = false) =>
+    apiRequest<CompanyProfile>("GET", `/v1/market/${ticker}/profile`, { query: { refresh } }),
+  prices: (ticker: string, start?: string, end?: string) =>
+    apiRequest<PriceBarEOD[]>("GET", `/v1/market/${ticker}/prices`, { query: { start, end } }),
+  foreign: (ticker: string, start?: string, end?: string) =>
+    apiRequest<ForeignTradingDay[]>("GET", `/v1/market/${ticker}/foreign`, {
+      query: { start, end },
+    }),
+
+  reports: (ticker?: string) =>
+    apiRequest<ReportSummary[]>("GET", "/v1/reports", { query: { ticker } }),
+  report: (id: string) => apiRequest<Report>("GET", `/v1/reports/${id}`),
+  deleteReport: (id: string) => apiRequest<null>("DELETE", `/v1/reports/${id}`),
+
+  settings: () => apiRequest<SettingsView>("GET", "/v1/settings"),
+  saveSettings: (settings: EditableSettings) =>
+    apiRequest<SettingsView>("PUT", "/v1/settings", { body: settings }),
+};
+
+/** Query keys, so mutations can invalidate exactly what they change. */
+export const keys = {
+  health: ["health"] as const,
+  watchlist: ["watchlist"] as const,
+  documents: (ticker?: string) => ["documents", ticker ?? "*"] as const,
+  allDocuments: ["documents"] as const,
+  document: (id: string) => ["document", id] as const,
+  financials: (ticker: string, scope: ReportScope) => ["financials", ticker, scope] as const,
+  metrics: (ticker: string, scope: ReportScope) => ["metrics", ticker, scope] as const,
+  marketStatus: ["market-status"] as const,
+  profile: (ticker: string) => ["profile", ticker] as const,
+  prices: (ticker: string, start: string) => ["prices", ticker, start] as const,
+  foreign: (ticker: string, start: string) => ["foreign", ticker, start] as const,
+  reports: (ticker?: string) => ["reports", ticker ?? "*"] as const,
+  allReports: ["reports"] as const,
+  report: (id: string) => ["report", id] as const,
+  settings: ["settings"] as const,
+  secrets: ["secrets"] as const,
+};
+
+/** Queries run only while the backend answers. */
+export function useBackendReady(): boolean {
+  return useSidecarStore((s) => isBackendUsable(s.status));
+}
+
+export function useWatchlist() {
+  const ready = useBackendReady();
+  return useQuery({ queryKey: keys.watchlist, queryFn: () => api.watchlist(), enabled: ready });
+}
+
+export function useDocuments(ticker?: string) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.documents(ticker),
+    queryFn: () => api.documents(ticker),
+    enabled: ready,
+  });
+}
+
+export function useDocument(id: string | null) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.document(id ?? ""),
+    queryFn: () => api.document(id ?? ""),
+    enabled: ready && id !== null,
+  });
+}
+
+export function useFinancials(ticker: string, scope: ReportScope) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.financials(ticker, scope),
+    queryFn: () => api.financials(ticker, scope),
+    enabled: ready,
+  });
+}
+
+export function useMetrics(ticker: string, scope: ReportScope) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.metrics(ticker, scope),
+    queryFn: () => api.metrics(ticker, scope),
+    enabled: ready,
+  });
+}
+
+export function useMarketStatus() {
+  const ready = useBackendReady();
+  return useQuery({ queryKey: keys.marketStatus, queryFn: api.marketStatus, enabled: ready });
+}
+
+export function useProfile(ticker: string, enabled = true) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.profile(ticker),
+    queryFn: () => api.profile(ticker),
+    enabled: ready && enabled,
+    retry: false,
+  });
+}
+
+export function usePrices(ticker: string, start: string, enabled = true) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.prices(ticker, start),
+    queryFn: () => api.prices(ticker, start),
+    enabled: ready && enabled,
+    retry: false,
+  });
+}
+
+export function useForeign(ticker: string, start: string, enabled = true) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.foreign(ticker, start),
+    queryFn: () => api.foreign(ticker, start),
+    enabled: ready && enabled,
+    retry: false,
+  });
+}
+
+export function useReports(ticker?: string) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.reports(ticker),
+    queryFn: () => api.reports(ticker),
+    enabled: ready,
+  });
+}
+
+export function useReport(id: string | null) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.report(id ?? ""),
+    queryFn: () => api.report(id ?? ""),
+    enabled: ready && id !== null,
+  });
+}
+
+export function useSettings() {
+  const ready = useBackendReady();
+  return useQuery({ queryKey: keys.settings, queryFn: api.settings, enabled: ready });
+}
+
+/** After an ingest/index task: everything derived from documents may have changed. */
+export function invalidateDocumentData(client: QueryClient): void {
+  for (const key of ["documents", "document", "financials", "metrics", "watchlist"]) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
+}
+
+export function useInvalidateDocumentData(): () => void {
+  const client = useQueryClient();
+  return () => invalidateDocumentData(client);
+}
+
+/** ISO date `days` before today (local), for price windows. */
+export function daysAgo(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

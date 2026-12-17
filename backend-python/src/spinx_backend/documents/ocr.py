@@ -53,9 +53,11 @@ class RapidOcrEngine:
 
     def _load(self) -> object:
         try:
-            from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR  # noqa: PLC0415
+            from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
         except ImportError as exc:  # pragma: no cover - dependency is declared
-            raise OcrUnavailableError("Chưa cài RapidOCR (pip install rapidocr onnxruntime)") from exc
+            raise OcrUnavailableError(
+                "Chưa cài RapidOCR (pip install rapidocr onnxruntime)"
+            ) from exc
         params: dict[str, object] = {
             "Global.log_level": "warning",
             "Global.use_cls": False,  # pages are rendered upright; skip the angle classifier

@@ -19,7 +19,11 @@ class PriceBarEOD(ContractModel):
     close: DecimalStr
     volume: int = Field(ge=0)
     traded_value: DecimalStr | None = None
-    adjusted: bool = Field(description="Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành).")
+    adjusted: bool | None = Field(
+        description=(
+            "Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành); null khi nguồn không nêu rõ."
+        )
+    )
     sources: list[SourceRef] = Field(min_length=1)
 
 
@@ -49,3 +53,28 @@ class ValuationSnapshot(ContractModel):
     pb: float | None = None
     ev_ebitda: float | None = None
     sources: list[SourceRef] = Field(min_length=1)
+
+
+class ForeignTradingDay(ContractModel):
+    """Foreign investors' matched trading in one session (order-matching board), end of day."""
+
+    ticker: Ticker
+    date: dt.date
+    buy_volume: int = Field(ge=0)
+    sell_volume: int = Field(ge=0)
+    buy_value: DecimalStr | None = Field(
+        description="Giá trị mua khớp lệnh, VND; null khi không xác định được đơn vị của nguồn."
+    )
+    sell_value: DecimalStr | None = Field(description="Giá trị bán khớp lệnh, VND.")
+    net_volume: int = Field(description="Mua ròng (âm: bán ròng), cổ phiếu.")
+    net_value: DecimalStr | None = Field(description="Giá trị mua ròng (âm: bán ròng), VND.")
+    room_remaining: int | None = Field(
+        default=None, ge=0, description="Khối lượng nhà đầu tư nước ngoài còn được mua."
+    )
+    sources: list[SourceRef] = Field(min_length=1)
+
+
+class MarketStatus(ContractModel):
+    provider: str
+    configured: bool = Field(description="Đã có thông tin xác thực (API key) cho nhà cung cấp.")
+    message: str | None = None

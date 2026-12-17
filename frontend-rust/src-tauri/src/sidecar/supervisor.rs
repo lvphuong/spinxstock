@@ -34,6 +34,17 @@ use crate::error::{BackendError, SidecarError};
 /// Called on every status change (the app emits it to the webview as `sidecar://status`).
 pub type StatusListener = Arc<dyn Fn(&SidecarStatus) + Send + Sync>;
 
+/// Reads the provider API keys again before each spawn, so a key saved on the settings screen
+/// reaches the next backend process (keys travel only in the bootstrap message).
+#[derive(Clone)]
+pub struct SecretsLoader(pub Arc<dyn Fn() -> ProviderSecrets + Send + Sync>);
+
+impl std::fmt::Debug for SecretsLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SecretsLoader(..)")
+    }
+}
+
 const STDERR_TAIL_LINES: usize = 40;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -127,6 +138,8 @@ pub struct SupervisorConfig {
     pub config_path: Option<PathBuf>,
     pub log_level: LogLevel,
     pub secrets: ProviderSecrets,
+    /// When set, replaces `secrets` before every spawn.
+    pub secrets_loader: Option<SecretsLoader>,
     pub handshake_timeout: Duration,
     pub health_interval: Duration,
     pub failures_before_restart: u32,
@@ -143,6 +156,7 @@ impl SupervisorConfig {
             config_path,
             log_level: LogLevel::Info,
             secrets,
+            secrets_loader: None,
             // `uv run` may need to sync the environment on a first dev launch.
             handshake_timeout: if cfg!(debug_assertions) {
                 Duration::from_secs(120)
@@ -389,6 +403,9 @@ impl Supervisor {
             s.port = None;
         });
         tracing::info!(program = %command.program.display(), args = ?command.args, "sidecar_spawn");
+        if let Some(loader) = &self.config.secrets_loader {
+            self.config.secrets = (loader.0)();
+        }
 
         let token = generate_token();
         let mut cmd = Command::new(&command.program);
@@ -938,6 +955,8 @@ mod tests {
             ProviderSecrets {
                 anthropic_api_key: Some("sk-test".to_owned()),
                 embedding_api_key: None,
+                dnse_api_key: None,
+                dnse_api_secret: None,
             },
         );
         config.log_level = LogLevel::Debug;

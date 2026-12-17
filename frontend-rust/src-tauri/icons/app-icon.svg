@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- spinxstock app icon: rising columns (fundamentals) with a trend line. Source for `tauri icon`. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f86e8"/>
+      <stop offset="1" stop-color="#1a5fb4"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <g fill="#ffffff">
+    <rect x="212" y="560" width="132" height="252" rx="28"/>
+    <rect x="446" y="440" width="132" height="372" rx="28"/>
+    <rect x="680" y="300" width="132" height="512" rx="28"/>
+  </g>
+  <polyline points="196,452 412,320 560,372 828,196" fill="none" stroke="#f47230" stroke-width="56"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="828" cy="196" r="52" fill="#f47230"/>
+</svg>

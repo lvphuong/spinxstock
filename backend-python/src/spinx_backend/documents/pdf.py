@@ -8,7 +8,7 @@ produced by the scanner's own OCR without Vietnamese support (e.g. "sAo cAo riNH
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -48,8 +48,10 @@ def classify_page(stats: TextLayerStats) -> PageQuality:
             return PageQuality.TEXT_OK
         # Plenty of letters but no Vietnamese marks: junk OCR layer over a scan, or a font
         # without a Unicode map. Either way the visible page must be OCR'd.
-        return PageQuality.SCANNED if stats.image_coverage >= SCANNED_IMAGE_COVERAGE else (
-            PageQuality.FONT_LEGACY
+        return (
+            PageQuality.SCANNED
+            if stats.image_coverage >= SCANNED_IMAGE_COVERAGE
+            else (PageQuality.FONT_LEGACY)
         )
     if stats.image_coverage >= SCANNED_IMAGE_COVERAGE:
         return PageQuality.SCANNED
@@ -64,7 +66,7 @@ def _image_coverage(page: pymupdf.Page) -> float:
     for info in page.get_image_info():
         x0, y0, x1, y1 = info["bbox"]
         covered += max(0.0, x1 - x0) * max(0.0, y1 - y0)
-    return min(1.0, covered / area)
+    return float(min(1.0, covered / area))
 
 
 def text_layer_stats(page: pymupdf.Page, text: str) -> TextLayerStats:
@@ -91,7 +93,9 @@ def text_layer_boxes(page: pymupdf.Page) -> list[TextBox]:
         rect = pymupdf.Rect(current[0][0])
         for r, _ in current[1:]:
             rect |= r
-        segments.append(TextBox(rect.x0, rect.y0, rect.x1, rect.y1, " ".join(t for _, t in current)))
+        segments.append(
+            TextBox(rect.x0, rect.y0, rect.x1, rect.y1, " ".join(t for _, t in current))
+        )
         current.clear()
 
     for x0, y0, x1, y1, word, block_no, line_no, _ in words:
@@ -108,6 +112,15 @@ def text_layer_boxes(page: pymupdf.Page) -> list[TextBox]:
 def render_page(page: pymupdf.Page, dpi: int = OCR_DPI) -> np.ndarray:
     pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
     return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).copy()
+
+
+def render_page_png(path: Path, page_number: int, dpi: int) -> bytes:
+    """One page as PNG for the citation viewer; ``IndexError`` if the page does not exist."""
+    with pymupdf.open(path) as doc:
+        if not 1 <= page_number <= doc.page_count:
+            raise IndexError(page_number)
+        pix = doc[page_number - 1].get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+        return bytes(pix.tobytes("png"))
 
 
 class PageCache(Protocol):
@@ -149,6 +162,58 @@ class DirPageCache:
 ProgressFn = Callable[[int, int, PageText], None]
 
 
+def iter_pdf_pages(
+    path: Path,
+    *,
+    doc_id: str,
+    ocr: OcrEngine | None,
+    cache: PageCache | None = None,
+    pages: Iterable[int] | None = None,
+    dpi: int = OCR_DPI,
+) -> Iterator[PageText]:
+    """Yield positioned text page by page (1-based numbers; default all), so a caller can stop
+    early. Scanned pages go through OCR (cached per document, page and engine)."""
+    with pymupdf.open(path) as doc:
+        numbers = list(pages) if pages is not None else list(range(1, doc.page_count + 1))
+        for number in numbers:
+            page = doc[number - 1]
+            text = page.get_text("text")
+            quality = classify_page(text_layer_stats(page, text))
+            if quality is PageQuality.TEXT_OK:
+                yield PageText(
+                    number,
+                    page.rect.width,
+                    page.rect.height,
+                    tuple(text_layer_boxes(page)),
+                    TextSource.TEXT_LAYER,
+                    quality,
+                )
+                continue
+            if quality is PageQuality.EMPTY or ocr is None:
+                yield PageText(
+                    number, page.rect.width, page.rect.height, (), TextSource.TEXT_LAYER, quality
+                )
+                continue
+            cached = cache.get(doc_id, number, ocr.engine_id) if cache else None
+            if cached is not None:
+                yield cached
+                continue
+            scale = dpi / 72.0
+            boxes = ocr.recognize(render_page(page, dpi), scale)
+            result = PageText(
+                number,
+                page.rect.width,
+                page.rect.height,
+                tuple(boxes),
+                TextSource.OCR,
+                quality,
+                engine=ocr.engine_id,
+            )
+            if cache is not None:
+                cache.put(doc_id, result)
+            yield result
+
+
 def read_pdf_pages(
     path: Path,
     *,
@@ -160,49 +225,15 @@ def read_pdf_pages(
     on_page: ProgressFn | None = None,
 ) -> list[PageText]:
     """Return positioned text for each requested page (1-based numbers; default all)."""
-    with pymupdf.open(path) as doc:
-        numbers = list(pages) if pages is not None else list(range(1, doc.page_count + 1))
-        out: list[PageText] = []
-        for index, number in enumerate(numbers):
-            page = doc[number - 1]
-            text = page.get_text("text")
-            quality = classify_page(text_layer_stats(page, text))
-            result: PageText
-            if quality is PageQuality.TEXT_OK:
-                result = PageText(
-                    number,
-                    page.rect.width,
-                    page.rect.height,
-                    tuple(text_layer_boxes(page)),
-                    TextSource.TEXT_LAYER,
-                    quality,
-                )
-            elif quality is PageQuality.EMPTY or ocr is None:
-                result = PageText(
-                    number, page.rect.width, page.rect.height, (), TextSource.TEXT_LAYER, quality
-                )
-            else:
-                cached = cache.get(doc_id, number, ocr.engine_id) if cache else None
-                if cached is not None:
-                    result = cached
-                else:
-                    scale = dpi / 72.0
-                    boxes = ocr.recognize(render_page(page, dpi), scale)
-                    result = PageText(
-                        number,
-                        page.rect.width,
-                        page.rect.height,
-                        tuple(boxes),
-                        TextSource.OCR,
-                        quality,
-                        engine=ocr.engine_id,
-                    )
-                    if cache is not None:
-                        cache.put(doc_id, result)
-            out.append(result)
-            if on_page is not None:
-                on_page(index + 1, len(numbers), result)
-        return out
+    numbers = list(pages) if pages is not None else list(range(1, pdf_page_count(path) + 1))
+    out: list[PageText] = []
+    for index, result in enumerate(
+        iter_pdf_pages(path, doc_id=doc_id, ocr=ocr, cache=cache, pages=numbers, dpi=dpi)
+    ):
+        out.append(result)
+        if on_page is not None:
+            on_page(index + 1, len(numbers), result)
+    return out
 
 
 def pdf_page_count(path: Path) -> int:

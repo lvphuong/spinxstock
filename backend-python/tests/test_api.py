@@ -68,10 +68,13 @@ async def test_validation_error_shape(client: httpx.AsyncClient) -> None:
     assert response.json()["code"] == "VALIDATION_ERROR"
 
 
-async def test_analysis_not_implemented_yet(client: httpx.AsyncClient) -> None:
-    response = await client.post("/v1/runs", json={"kind": "analysis", "question": "FPT?"})
-    assert response.status_code == 501
-    assert response.json()["code"] == "NOT_IMPLEMENTED"
+async def test_analysis_rejects_unknown_agent_profile(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/v1/runs",
+        json={"kind": "analysis", "question": "FPT?", "options": {"agent_profile": "nope"}},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"
 
 
 async def test_unknown_task_is_404(client: httpx.AsyncClient) -> None:

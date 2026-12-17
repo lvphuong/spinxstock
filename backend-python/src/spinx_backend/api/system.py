@@ -9,6 +9,7 @@ from spinx_backend.contracts.agent import RunKind
 from spinx_backend.contracts.system import PROTOCOL_VERSION, Capabilities, Health, HealthStatus
 
 router = APIRouter(prefix="/v1", tags=["system"])
+LLM_PROVIDERS = ("anthropic", "local")
 
 
 @router.get("/health", response_model=Health)
@@ -19,11 +20,11 @@ async def health(runtime: RuntimeDep) -> Health:
         protocol=PROTOCOL_VERSION,
         uptime_s=runtime.uptime_s,
         capabilities=Capabilities(
-            # Phase 1 ships interfaces only; implementations arrive in Phases 2-3.
-            llm_providers=[],
-            embedding_providers=[],
-            market_providers=[],
-            run_kinds=[RunKind.DEMO.value],
+            # the configured provider first; the other one can be chosen per agent profile
+            llm_providers=sorted(LLM_PROVIDERS, key=lambda p: p != runtime.settings.llm.provider),
+            embedding_providers=[e.model_id] if (e := runtime.embeddings()) else [],
+            market_providers=[runtime.provider().name],
+            run_kinds=[kind.value for kind in RunKind],
         ),
     )
 

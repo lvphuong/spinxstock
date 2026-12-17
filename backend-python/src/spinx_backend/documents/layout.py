@@ -57,6 +57,18 @@ class TextBox:
 
 
 @dataclass(frozen=True, slots=True)
+class RowRef:
+    """Maps a y coordinate back to a source row (Excel sheets laid out as pages)."""
+
+    first_row: int
+    top: float  # y centre of ``first_row``
+    step: float
+
+    def row_at(self, y: float) -> int:
+        return self.first_row + round((y - self.top) / self.step)
+
+
+@dataclass(frozen=True, slots=True)
 class PageText:
     page_number: int  # 1-based
     width: float
@@ -65,6 +77,8 @@ class PageText:
     source: TextSource
     quality: PageQuality
     engine: str | None = None  # OCR engine id, for cache invalidation and provenance
+    label: str | None = None  # where the page comes from when not a PDF page ("Sheet 'CDKT'")
+    row_ref: RowRef | None = None
 
     @property
     def text(self) -> str:

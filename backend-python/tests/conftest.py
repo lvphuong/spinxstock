@@ -12,6 +12,7 @@ from spinx_backend.app import create_app
 from spinx_backend.config import AppSettings
 from spinx_backend.runtime import Runtime
 from spinx_backend.tasks.manager import TaskManager
+from tests.fakes import FakeEmbeddings
 
 TOKEN = "test-token-" + "x" * 32
 
@@ -24,6 +25,7 @@ def runtime(tmp_path: Path) -> Runtime:
         auth_token=SecretStr(TOKEN),
         data_dir=tmp_path,
         tasks=TaskManager(),
+        embedding_provider=FakeEmbeddings(),
     )
 
 

@@ -39,7 +39,7 @@
           "type": "object"
         },
         "provider": {
-          "description": "Tên adapter, ví dụ 'vnstock'.",
+          "description": "Tên adapter, ví dụ 'dnse'.",
           "type": "string"
         },
         "upstream": {
@@ -97,7 +97,8 @@
       "enum": [
         "table",
         "chart",
-        "report"
+        "report",
+        "document"
       ],
       "title": "ArtifactKind",
       "type": "string"
@@ -358,6 +359,129 @@
       "title": "ComputedSource",
       "type": "object"
     },
+    "DocumentDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "facts": {
+          "items": {
+            "$ref": "#/definitions/FinancialFact"
+          },
+          "type": "array"
+        },
+        "index": {
+          "$ref": "#/definitions/DocumentIndexStatus"
+        },
+        "meta": {
+          "$ref": "#/definitions/DocumentMeta"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "meta",
+        "index",
+        "warnings",
+        "facts"
+      ],
+      "title": "DocumentDetail",
+      "type": "object"
+    },
+    "DocumentIndexStatus": {
+      "additionalProperties": false,
+      "description": "Full-text search index of one document (Phase 3 RAG).",
+      "properties": {
+        "chunks": {
+          "description": "Số đoạn văn đã chia; 0 = chưa có chỉ mục.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "embedding_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "model_id embedding hiện tại; null = chỉ tìm theo từ khoá."
+        },
+        "vectors": {
+          "description": "Số đoạn đã có vector của model embedding hiện tại.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chunks",
+        "vectors",
+        "embedding_model"
+      ],
+      "title": "DocumentIndexStatus",
+      "type": "object"
+    },
+    "DocumentIngestRequest": {
+      "additionalProperties": false,
+      "description": "Ingest a local file (the Rust core passes the path the user picked).",
+      "properties": {
+        "full_scan": {
+          "default": false,
+          "description": "Đọc hết tài liệu thay vì dừng sau các bảng BCTC.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "Đường dẫn tuyệt đối tới file PDF/Excel.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mã cổ phiếu; bỏ trống thì đoán từ tên file."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DocumentIngestRequest",
+      "type": "object"
+    },
+    "DocumentListItem": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index": {
+          "$ref": "#/definitions/DocumentIndexStatus"
+        },
+        "meta": {
+          "$ref": "#/definitions/DocumentMeta"
+        }
+      },
+      "required": [
+        "meta",
+        "index",
+        "fact_count"
+      ],
+      "title": "DocumentListItem",
+      "type": "object"
+    },
     "DocumentMeta": {
       "additionalProperties": false,
       "properties": {
@@ -588,6 +712,76 @@
       ],
       "title": "DocumentType",
       "type": "string"
+    },
+    "EditableSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "embeddings": {
+          "$ref": "#/definitions/EmbeddingSettings"
+        },
+        "llm": {
+          "$ref": "#/definitions/LLMSettings"
+        },
+        "market": {
+          "$ref": "#/definitions/MarketSettings"
+        },
+        "rag": {
+          "$ref": "#/definitions/RagSettings"
+        }
+      },
+      "required": [
+        "llm",
+        "embeddings",
+        "rag",
+        "market"
+      ],
+      "title": "EditableSettings",
+      "type": "object"
+    },
+    "EmbeddingSettings": {
+      "properties": {
+        "api_dim": {
+          "default": 1024,
+          "description": "output_dimension của Voyage: 256/512/1024/2048.",
+          "type": "integer"
+        },
+        "api_model": {
+          "default": "voyage-4",
+          "type": "string"
+        },
+        "api_provider": {
+          "const": "voyage",
+          "default": "voyage",
+          "type": "string"
+        },
+        "local_base_url": {
+          "default": "http://127.0.0.1:11434",
+          "type": "string"
+        },
+        "local_model": {
+          "default": "bge-m3",
+          "description": "Model embedding trong Ollama.",
+          "type": "string"
+        },
+        "provider": {
+          "default": "local",
+          "enum": [
+            "local",
+            "api"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "local_base_url",
+        "local_model",
+        "api_provider",
+        "api_model",
+        "api_dim"
+      ],
+      "title": "EmbeddingSettings",
+      "type": "object"
     },
     "ErrorBody": {
       "additionalProperties": false,
@@ -844,6 +1038,151 @@
       "title": "FinancialStatement",
       "type": "object"
     },
+    "FinancialsView": {
+      "additionalProperties": false,
+      "description": "The chosen fact per (line, period) across all ingested documents of one ticker.",
+      "properties": {
+        "facts": {
+          "items": {
+            "$ref": "#/definitions/FinancialFact"
+          },
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "scope",
+        "facts"
+      ],
+      "title": "FinancialsView",
+      "type": "object"
+    },
+    "ForeignTradingDay": {
+      "additionalProperties": false,
+      "description": "Foreign investors' matched trading in one session (order-matching board), end of day.",
+      "properties": {
+        "buy_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Giá trị mua khớp lệnh, VND; null khi không xác định được đơn vị của nguồn."
+        },
+        "buy_volume": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "net_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Giá trị mua ròng (âm: bán ròng), VND."
+        },
+        "net_volume": {
+          "description": "Mua ròng (âm: bán ròng), cổ phiếu.",
+          "type": "integer"
+        },
+        "room_remaining": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Khối lượng nhà đầu tư nước ngoài còn được mua."
+        },
+        "sell_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Giá trị bán khớp lệnh, VND."
+        },
+        "sell_volume": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "api": "#/definitions/ApiSource",
+                "computed": "#/definitions/ComputedSource",
+                "document": "#/definitions/DocumentSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/definitions/DocumentSource"
+              },
+              {
+                "$ref": "#/definitions/ApiSource"
+              },
+              {
+                "$ref": "#/definitions/ComputedSource"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "date",
+        "buy_volume",
+        "sell_volume",
+        "buy_value",
+        "sell_value",
+        "net_volume",
+        "net_value",
+        "room_remaining",
+        "sources"
+      ],
+      "title": "ForeignTradingDay",
+      "type": "object"
+    },
     "GroundingCheck": {
       "additionalProperties": false,
       "description": "Result of matching every number in the report against tool outputs.",
@@ -999,6 +1338,154 @@
       "type": "object"
     },
     "JsonValue": {},
+    "LLMSettings": {
+      "properties": {
+        "effort": {
+          "default": "high",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "type": "string"
+        },
+        "fallbacks": {
+          "default": true,
+          "description": "Anthropic: khi model từ chối vì chính sách an toàn, máy chủ chạy lại trên model dự phòng mặc định (server-side fallback).",
+          "type": "boolean"
+        },
+        "local_base_url": {
+          "default": "http://127.0.0.1:11434",
+          "description": "Endpoint Ollama trên máy, dùng khi provider = local.",
+          "type": "string"
+        },
+        "local_model": {
+          "default": "qwen3:14b",
+          "description": "Model Ollama hỗ trợ tool calling, dùng khi provider = local.",
+          "type": "string"
+        },
+        "local_num_ctx": {
+          "default": 32768,
+          "description": "Cửa sổ ngữ cảnh cho model cục bộ (Ollama num_ctx).",
+          "minimum": 4096,
+          "type": "integer"
+        },
+        "max_agent_turns": {
+          "default": 24,
+          "description": "Số lượt gọi model tối đa.",
+          "maximum": 100,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 64000,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "model": {
+          "default": "claude-opus-5-5",
+          "description": "Model khi provider = anthropic.",
+          "type": "string"
+        },
+        "provider": {
+          "default": "anthropic",
+          "enum": [
+            "anthropic",
+            "local"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "effort",
+        "max_tokens",
+        "fallbacks",
+        "local_base_url",
+        "local_model",
+        "local_num_ctx",
+        "max_agent_turns"
+      ],
+      "title": "LLMSettings",
+      "type": "object"
+    },
+    "LastClose": {
+      "additionalProperties": false,
+      "description": "Latest stored end-of-day close (no intraday data).",
+      "properties": {
+        "change_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(close / previous_close - 1) × 100; null nếu thiếu phiên trước."
+        },
+        "close": {
+          "description": "Giá đóng cửa, VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "previous_close": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sources": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "api": "#/definitions/ApiSource",
+                "computed": "#/definitions/ComputedSource",
+                "document": "#/definitions/DocumentSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/definitions/DocumentSource"
+              },
+              {
+                "$ref": "#/definitions/ApiSource"
+              },
+              {
+                "$ref": "#/definitions/ComputedSource"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "date",
+        "close",
+        "previous_close",
+        "change_pct",
+        "sources"
+      ],
+      "title": "LastClose",
+      "type": "object"
+    },
     "LineItem": {
       "additionalProperties": false,
       "properties": {
@@ -1056,9 +1543,90 @@
       "title": "LogLevel",
       "type": "string"
     },
+    "MarketSettings": {
+      "description": "End-of-day market data, called with the user's own DNSE OpenAPI key (see ADR 0006).",
+      "properties": {
+        "dnse_api_version": {
+          "default": "2026-07-23",
+          "type": "string"
+        },
+        "dnse_base_url": {
+          "default": "https://openapi.dnse.com.vn",
+          "type": "string"
+        },
+        "history_days": {
+          "default": 400,
+          "description": "Cửa sổ giá mặc định cho định giá.",
+          "minimum": 30,
+          "type": "integer"
+        },
+        "max_concurrency": {
+          "default": 4,
+          "maximum": 16,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "provider": {
+          "const": "dnse",
+          "default": "dnse",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "dnse_base_url",
+        "dnse_api_version",
+        "max_concurrency",
+        "history_days"
+      ],
+      "title": "MarketSettings",
+      "type": "object"
+    },
+    "MarketStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "configured": {
+          "description": "Đã có thông tin xác thực (API key) cho nhà cung cấp.",
+          "type": "boolean"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "configured",
+        "message"
+      ],
+      "title": "MarketStatus",
+      "type": "object"
+    },
     "MessageDeltaPayload": {
       "additionalProperties": false,
       "properties": {
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Gom các đoạn của cùng một lượt trả lời (step_id của lượt đó)."
+        },
         "text": {
           "type": "string"
         },
@@ -1070,9 +1638,163 @@
       },
       "required": [
         "type",
-        "text"
+        "text",
+        "message_id"
       ],
       "title": "MessageDeltaPayload",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "$ref": "#/definitions/MetricCategory"
+        },
+        "formula": {
+          "description": "Công thức dạng chữ, ví dụ 'LNST cổ đông mẹ / VCSH bình quân'.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label_vi": {
+          "type": "string"
+        },
+        "metric_id": {
+          "description": "Mã công thức, ví dụ 'profitability.roe'.",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "period": {
+          "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+          "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+          "type": "string"
+        },
+        "period_end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sources": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "api": "#/definitions/ApiSource",
+                "computed": "#/definitions/ComputedSource",
+                "document": "#/definitions/DocumentSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/definitions/DocumentSource"
+              },
+              {
+                "$ref": "#/definitions/ApiSource"
+              },
+              {
+                "$ref": "#/definitions/ComputedSource"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/definitions/VerificationStatus",
+          "description": "verified: mọi đầu vào đã kiểm chứng; unverified: có đầu vào chưa được đẳng thức nào xác nhận; missing: thiếu đầu vào (hiển thị 'Chưa có dữ liệu')."
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        },
+        "unit": {
+          "$ref": "#/definitions/Unit"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null khi status = missing."
+        }
+      },
+      "required": [
+        "id",
+        "ticker",
+        "metric_id",
+        "label_vi",
+        "category",
+        "period",
+        "period_end",
+        "value",
+        "unit",
+        "status",
+        "formula",
+        "sources",
+        "notes"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "MetricCategory": {
+      "enum": [
+        "growth",
+        "profitability",
+        "efficiency",
+        "leverage",
+        "liquidity",
+        "cash_flow",
+        "per_share",
+        "valuation",
+        "bank"
+      ],
+      "title": "MetricCategory",
+      "type": "string"
+    },
+    "MetricSet": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/definitions/Metric"
+          },
+          "type": "array"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "as_of",
+        "metrics"
+      ],
+      "title": "MetricSet",
       "type": "object"
     },
     "PageQualitySummary": {
@@ -1112,8 +1834,15 @@
       "additionalProperties": false,
       "properties": {
         "adjusted": {
-          "description": "Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành).",
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Giá đã điều chỉnh theo sự kiện quyền (cổ tức, phát hành); null khi nguồn không nêu rõ."
         },
         "close": {
           "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
@@ -1217,6 +1946,28 @@
           ],
           "default": null
         },
+        "dnse_api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dnse_api_secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "embedding_api_key": {
           "anyOf": [
             {
@@ -1230,6 +1981,40 @@
         }
       },
       "title": "ProviderSecrets",
+      "type": "object"
+    },
+    "RagSettings": {
+      "properties": {
+        "chunk_chars": {
+          "default": 1200,
+          "maximum": 4000,
+          "minimum": 300,
+          "type": "integer"
+        },
+        "index_full_text": {
+          "default": true,
+          "description": "Đọc toàn văn tài liệu (cả thuyết minh) để tạo chỉ mục tìm kiếm.",
+          "type": "boolean"
+        },
+        "max_pages": {
+          "default": 400,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "top_k": {
+          "default": 8,
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index_full_text",
+        "max_pages",
+        "chunk_chars",
+        "top_k"
+      ],
+      "title": "RagSettings",
       "type": "object"
     },
     "Report": {
@@ -1328,6 +2113,59 @@
         "tables"
       ],
       "title": "ReportSection",
+      "type": "object"
+    },
+    "ReportSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "citation_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "grounding_passed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ticker",
+        "title",
+        "created_at",
+        "provider",
+        "model",
+        "grounding_passed",
+        "citation_count"
+      ],
+      "title": "ReportSummary",
       "type": "object"
     },
     "ReportTable": {
@@ -1465,7 +2303,9 @@
     "RunKind": {
       "enum": [
         "demo",
-        "analysis"
+        "analysis",
+        "ingest",
+        "index"
       ],
       "title": "RunKind",
       "type": "string"
@@ -1652,6 +2492,83 @@
         "error"
       ],
       "title": "RunStatus",
+      "type": "object"
+    },
+    "SecretAccount": {
+      "description": "Credential Manager entries (service ``com.spinxstock.app``) holding provider API keys.",
+      "enum": [
+        "anthropic_api_key",
+        "embedding_api_key",
+        "dnse_api_key",
+        "dnse_api_secret"
+      ],
+      "title": "SecretAccount",
+      "type": "string"
+    },
+    "SecretStatus": {
+      "additionalProperties": false,
+      "description": "Maintained by the Rust core for the settings screen; key values never leave Rust.",
+      "properties": {
+        "account": {
+          "$ref": "#/definitions/SecretAccount"
+        },
+        "from_env": {
+          "description": "Có biến môi trường SPINX_<ACCOUNT>; chỉ dùng khi chưa lưu trong Credential Manager.",
+          "type": "boolean"
+        },
+        "stored": {
+          "description": "Đã lưu trong Windows Credential Manager.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "stored",
+        "from_env"
+      ],
+      "title": "SecretStatus",
+      "type": "object"
+    },
+    "SettingsView": {
+      "additionalProperties": false,
+      "properties": {
+        "config_path": {
+          "type": "string"
+        },
+        "data_dir": {
+          "type": "string"
+        },
+        "defaults": {
+          "$ref": "#/definitions/EditableSettings"
+        },
+        "env_overrides": {
+          "description": "Các mục bị biến môi trường SPINX_* ghi đè (VD 'llm.model'); sửa trong file không có tác dụng cho tới khi bỏ biến đó.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/definitions/EditableSettings",
+          "description": "Giá trị đang có hiệu lực."
+        },
+        "vector_models": {
+          "description": "model_id của các vector đã lưu; khác model embedding hiện tại thì cần tạo lại chỉ mục.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "settings",
+        "defaults",
+        "env_overrides",
+        "config_path",
+        "data_dir",
+        "vector_models"
+      ],
+      "title": "SettingsView",
       "type": "object"
     },
     "SidecarMode": {
@@ -2280,6 +3197,121 @@
       ],
       "title": "VerificationStatus",
       "type": "string"
+    },
+    "WatchlistItem": {
+      "additionalProperties": false,
+      "properties": {
+        "added_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "document_count": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "exchange": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Exchange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key_metrics": {
+          "description": "Giá trị kỳ gần nhất của P/E, P/B, ROE, ROA, tăng trưởng doanh thu/LNST, D/E.",
+          "items": {
+            "$ref": "#/definitions/Metric"
+          },
+          "type": "array"
+        },
+        "last_close": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LastClose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "latest_period": {
+          "anyOf": [
+            {
+              "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+              "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "latest_report": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ReportSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name_vi": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "added_at",
+        "name_vi",
+        "exchange",
+        "industry",
+        "last_close",
+        "key_metrics",
+        "latest_period",
+        "document_count",
+        "latest_report",
+        "notes"
+      ],
+      "title": "WatchlistItem",
+      "type": "object"
     }
   },
   "description": "spinxstock wire contracts, protocol v1.",

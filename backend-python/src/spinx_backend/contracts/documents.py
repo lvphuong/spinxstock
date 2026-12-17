@@ -8,7 +8,12 @@ from enum import StrEnum
 from pydantic import Field
 
 from spinx_backend.contracts.common import ContractModel, ErrorBody, PeriodId, Sha256Hex, Ticker
-from spinx_backend.contracts.financials import AccountingRegime, AuditStatus, ReportScope
+from spinx_backend.contracts.financials import (
+    AccountingRegime,
+    AuditStatus,
+    FinancialFact,
+    ReportScope,
+)
 
 
 class DocumentType(StrEnum):
@@ -60,3 +65,38 @@ class DocumentMeta(ContractModel):
     page_quality: PageQualitySummary = Field(default_factory=PageQualitySummary)
     uploaded_at: datetime
     error: ErrorBody | None = None
+
+
+class DocumentIngestRequest(ContractModel):
+    """Ingest a local file (the Rust core passes the path the user picked)."""
+
+    path: str = Field(min_length=1, description="Đường dẫn tuyệt đối tới file PDF/Excel.")
+    ticker: Ticker | None = Field(
+        default=None, description="Mã cổ phiếu; bỏ trống thì đoán từ tên file."
+    )
+    full_scan: bool = Field(
+        default=False, description="Đọc hết tài liệu thay vì dừng sau các bảng BCTC."
+    )
+
+
+class DocumentIndexStatus(ContractModel):
+    """Full-text search index of one document (Phase 3 RAG)."""
+
+    chunks: int = Field(ge=0, description="Số đoạn văn đã chia; 0 = chưa có chỉ mục.")
+    vectors: int = Field(ge=0, description="Số đoạn đã có vector của model embedding hiện tại.")
+    embedding_model: str | None = Field(
+        default=None, description="model_id embedding hiện tại; null = chỉ tìm theo từ khoá."
+    )
+
+
+class DocumentListItem(ContractModel):
+    meta: DocumentMeta
+    index: DocumentIndexStatus
+    fact_count: int = Field(ge=0)
+
+
+class DocumentDetail(ContractModel):
+    meta: DocumentMeta
+    index: DocumentIndexStatus
+    warnings: list[str] = Field(default_factory=list)
+    facts: list[FinancialFact] = Field(default_factory=list)

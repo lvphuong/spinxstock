@@ -14,7 +14,8 @@ import structlog
 
 from spinx_backend.bootstrap import BootstrapError, read_bootstrap_line, serve
 from spinx_backend.contracts.common import LogLevel
-from spinx_backend.contracts.system import PROTOCOL_VERSION, BootstrapMessage
+from spinx_backend.contracts.system import PROTOCOL_VERSION, BootstrapMessage, ProviderSecrets
+from spinx_backend.credential_store import load_stored_secrets
 from spinx_backend.logging_setup import configure_logging
 
 BOOTSTRAP_TIMEOUT_S = 15.0
@@ -30,6 +31,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=0, help="Cổng (0 = hệ điều hành chọn).")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--log-level", default="INFO", choices=[lvl.value for lvl in LogLevel])
+    parser.add_argument(
+        "--stored-keys",
+        action="store_true",
+        help="Chỉ với --standalone: dùng API key app đã lưu trong Windows Credential Manager "
+        "(rồi tới biến SPINX_<ACCOUNT>), như khi Rust khởi động sidecar.",
+    )
     return parser.parse_args(argv)
 
 
@@ -38,11 +45,16 @@ def _standalone_bootstrap(args: argparse.Namespace) -> BootstrapMessage:
     if not token:
         token = secrets.token_urlsafe(32)
         sys.stderr.write(f"SPINX_BACKEND_TOKEN không đặt; dùng token tạm: {token}\n")
+    keys = load_stored_secrets() if args.stored_keys else ProviderSecrets()
+    if args.stored_keys:
+        found = [name for name, value in keys.model_dump().items() if value]
+        sys.stderr.write(f"API key đã nạp: {', '.join(found) or 'không có'}\n")
     return BootstrapMessage(
         protocol=PROTOCOL_VERSION,
         auth_token=token,
         data_dir=str(args.data_dir.resolve()),
         log_level=LogLevel(args.log_level),
+        secrets=keys,
     )
 
 

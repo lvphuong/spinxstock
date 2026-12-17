@@ -1,6 +1,9 @@
 //! Integration test against the real Python sidecar (spawned through `uv run`).
 //!
 //! Run with: `cargo test --features sidecar-it --test sidecar_it -- --test-threads=1`
+//!
+//! `SPINX_BACKEND_CMD` (JSON array) is honoured, so the same tests run against the PyInstaller
+//! build: `SPINX_BACKEND_CMD='["…/backend-python/dist/spinx-backend/spinx-backend.exe"]'`.
 
 #![cfg(feature = "sidecar-it")]
 
@@ -16,10 +19,19 @@ use spinxstock_lib::sse::{ReconnectPolicy, relay_run_events};
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn spawn_sidecar(data_dir: &std::path::Path) -> SidecarHandle {
-    let launch = launch::resolve(|_| None, None).expect("launch mode");
+    // Only the command override: an attach URL in the developer's shell must not leak in.
+    let launch = launch::resolve(
+        |key| {
+            (key == launch::ENV_BACKEND_CMD)
+                .then(|| std::env::var(key).ok())
+                .flatten()
+        },
+        None,
+    )
+    .expect("launch mode");
     assert!(
         matches!(launch, LaunchMode::Spawn(_)),
-        "debug build spawns via uv"
+        "debug build spawns a sidecar"
     );
     let mut config = SupervisorConfig::new(
         launch,
@@ -27,6 +39,8 @@ fn spawn_sidecar(data_dir: &std::path::Path) -> SidecarHandle {
         ProviderSecrets {
             anthropic_api_key: None,
             embedding_api_key: None,
+            dnse_api_key: None,
+            dnse_api_secret: None,
         },
     );
     config.health_interval = Duration::from_millis(500);

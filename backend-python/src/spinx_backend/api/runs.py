@@ -12,6 +12,8 @@ from spinx_backend.api.deps import RuntimeDep
 from spinx_backend.contracts.agent import RunCreated, RunKind, RunRequest, RunStatus, TaskEvent
 from spinx_backend.contracts.common import ErrorCode
 from spinx_backend.errors import ApiError
+from spinx_backend.providers.factory import resolve_agent
+from spinx_backend.tasks.analysis import AnalysisRunner
 from spinx_backend.tasks.demo import DemoRunner
 from spinx_backend.tasks.manager import Runner
 
@@ -27,11 +29,15 @@ async def create_run(request: RunRequest, runtime: RuntimeDep) -> RunCreated:
         case RunKind.DEMO:
             runner = DemoRunner(step_delay_s=runtime.settings.demo_step_delay_s)
         case RunKind.ANALYSIS:
-            raise ApiError(
-                501,
-                ErrorCode.NOT_IMPLEMENTED,
-                "Agent phân tích sẽ có ở Giai đoạn 3",
-            )
+            profile = request.options.agent_profile
+            if profile and profile not in runtime.settings.agents:
+                raise ApiError(
+                    422, ErrorCode.VALIDATION_ERROR, f"Không có cấu hình agent '{profile}'"
+                )
+            config = resolve_agent(runtime.settings, profile)
+            runner = AnalysisRunner(runtime, config, runtime.llm(config.provider))
+        case RunKind.INGEST:
+            raise ApiError(422, ErrorCode.VALIDATION_ERROR, "Nạp tài liệu qua POST /v1/documents")
     record = runtime.tasks.start(request, runner)
     return RunCreated(task_id=record.task_id)
 
