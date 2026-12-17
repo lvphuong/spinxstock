@@ -131,6 +131,18 @@ Cả hai lỗi dưới đây đều có từ trước GĐ5 và cũng xảy ra �
 
 ## Hệ quả
 
+- **Phát hành:** bộ cài được đăng qua GitHub Releases của repo private `spinxstock-releases`, tách
+  khỏi repo mã nguồn.
+- **Giấy phép:** bộ cài kèm PyMuPDF (AGPL-3.0, hoặc giấy phép thương mại của Artifex), nên chỉ phát
+  hành private. Muốn phát hành công khai thì phải chọn một trong ba cách:
+  - công khai mã nguồn theo AGPL;
+  - thay PyMuPDF bằng thư viện có giấy phép dễ dãi, ví dụ pypdfium2;
+  - mua giấy phép thương mại.
+
+  (Quyết định ngày 2026-12-17: tạm giữ private.) Các thư viện còn lại dùng MIT, BSD hoặc Apache. Nếu
+  phát hành rộng hơn, cần kèm thêm thông báo bản quyền của bên thứ ba.
+- `build-release.ps1` remap đường dẫn của máy build (`--remap-path-prefix`), rồi kiểm tra exe không còn
+  chứa tên người dùng Windows.
 - Bộ cài chưa ký số, nên Windows SmartScreen sẽ cảnh báo ở lần chạy đầu. Muốn ký thì cần chứng thư
   code signing; Tauri hỗ trợ qua `bundle.windows.certificateThumbprint`.
 - WebView2: bộ cài dùng `downloadBootstrapper` mặc định. Windows 11 đã có sẵn WebView2.

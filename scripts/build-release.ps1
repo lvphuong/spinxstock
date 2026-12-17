@@ -74,12 +74,28 @@ if (-not $SkipSmokeTest) {
 }
 
 # 4. App Tauri + bộ cài
+# Không để đường dẫn của máy build lọt vào exe. Nếu không remap, vị trí panic của các crate trong
+# C:\Users\<tên>\.cargo\registry sẽ chứa tên đăng nhập Windows. Dùng CARGO_ENCODED_RUSTFLAGS
+# (phân tách bằng \x1f) để đường dẫn có dấu cách vẫn đúng.
+$previousRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+  "--remap-path-prefix=$env:USERPROFILE=~",
+  "--remap-path-prefix=$root=spinxstock"
+) -join [char]0x1f
 Push-Location $frontend
 try {
   $tauriArgs = @('tauri', 'build', '--config', 'src-tauri/tauri.release.conf.json')
   if ($NoBundle) { $tauriArgs += '--no-bundle' }
   Invoke-Step 'Build app Tauri' { pnpm @tauriArgs }
-} finally { Pop-Location }
+} finally {
+  $env:CARGO_ENCODED_RUSTFLAGS = $previousRustFlags
+  Pop-Location
+}
+$userName = Split-Path $env:USERPROFILE -Leaf
+$exeBytes = [IO.File]::ReadAllBytes((Join-Path $tauriDir 'target\release\spinxstock.exe'))
+$exeText = [Text.Encoding]::GetEncoding(28591).GetString($exeBytes) # Latin-1: một byte = một ký tự
+$leaks = [regex]::Matches($exeText, [regex]::Escape($userName), 'IgnoreCase').Count
+if ($leaks -gt 0) { throw "spinxstock.exe vẫn chứa tên người dùng '$userName' ($leaks chỗ)" }
 
 # 5. Kết quả
 $release = Join-Path $tauriDir 'target\release'
