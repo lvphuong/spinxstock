@@ -6,8 +6,8 @@ import datetime as dt
 
 from pydantic import Field
 
-from spinx_backend.contracts.common import ContractModel, DecimalStr, Exchange, SourceRef, Ticker
-from spinx_backend.contracts.financials import AccountingRegime
+from spinx_contracts.common import ContractModel, DecimalStr, Exchange, SourceRef, Ticker
+from spinx_contracts.financials import AccountingRegime
 
 
 class PriceBarEOD(ContractModel):

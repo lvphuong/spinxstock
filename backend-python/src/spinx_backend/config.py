@@ -2,7 +2,7 @@
 
 Sources, highest priority first: environment variables ``SPINX_*`` (nested with ``__``), then
 ``<data_dir>/config/settings.toml``. API keys are *not* configuration: they arrive through the
-bootstrap message (see :class:`~spinx_backend.contracts.system.ProviderSecrets`).
+bootstrap message (see :class:`~spinx_contracts.system.ProviderSecrets`).
 
 Tool definitions live in code; how a tool runs (enabled, timeout, limits) lives here, so the two
 can change independently.
@@ -33,7 +33,7 @@ DATA_SUBDIRS: tuple[str, ...] = ("config", "db", "vectors", "documents", "models
 class SettingsModel(BaseModel):
     """Base of the settings sections. Unknown keys in ``settings.toml`` are ignored (a typo must
     not stop the sidecar); the settings screen serialises every field, so output schemas mark
-    defaulted fields as required (see :class:`~spinx_backend.contracts.common.ContractModel`)."""
+    defaulted fields as required (see :class:`~spinx_contracts.common.ContractModel`)."""
 
     model_config = ConfigDict(extra="ignore", json_schema_serialization_defaults_required=True)
 

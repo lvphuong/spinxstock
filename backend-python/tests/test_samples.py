@@ -13,11 +13,11 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from spinx_backend.contracts.common import VerificationStatus
 from spinx_backend.documents.ingest import IngestResult, ingest_pdf
 from spinx_backend.documents.layout import TextBox
 from spinx_backend.documents.ocr import RapidOcrEngine
 from spinx_backend.documents.pdf import DirPageCache
+from spinx_contracts.common import VerificationStatus
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 CACHE = SAMPLES / ".ocr-cache"

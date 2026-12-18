@@ -9,8 +9,6 @@ import pytest
 from openpyxl import Workbook
 from openpyxl.styles import Alignment
 
-from spinx_backend.contracts.common import DocumentSource, VerificationStatus
-from spinx_backend.contracts.financials import AuditStatus, FinancialFact
 from spinx_backend.documents.excel import (
     EXCEL_MIME,
     ExcelError,
@@ -19,6 +17,8 @@ from spinx_backend.documents.excel import (
 )
 from spinx_backend.documents.ingest import ingest_pages
 from spinx_backend.documents.layout import TextSource
+from spinx_contracts.common import DocumentSource, VerificationStatus
+from spinx_contracts.financials import AuditStatus, FinancialFact
 from tests.pagebuilder import Row
 from tests.synthetic_report import BALANCE_SHEET, CASH_FLOW, FRONT_PAGE, INCOME_STATEMENT
 

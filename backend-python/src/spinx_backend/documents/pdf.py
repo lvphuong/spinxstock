@@ -17,10 +17,10 @@ import numpy as np
 import pymupdf
 import structlog
 
-from spinx_backend.contracts.documents import PageQuality
 from spinx_backend.documents.layout import PageText, TextBox, TextSource
 from spinx_backend.documents.ocr import OcrEngine
 from spinx_backend.documents.text import legacy_font_ratio, vietnamese_mark_ratio
+from spinx_contracts.documents import PageQuality
 
 log = structlog.get_logger(__name__)
 

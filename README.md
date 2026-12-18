@@ -11,7 +11,9 @@ thử tổng thể. Lộ trình ở [`docs/architecture.md`](docs/architecture.m
 |---|---|
 | `frontend-rust/` | Tauri v2: lõi Rust (`src-tauri/`) + giao diện React/TS (`src/`) |
 | `backend-python/` | Sidecar Python (FastAPI, Pydantic): API, tác vụ, provider, (sau này) BCTC/agent |
+| `packages/spinx-contracts/` | Package `spinx_contracts`: model Pydantic của mọi hợp đồng dữ liệu, dùng chung cho sidecar và máy chủ nhóm |
 | `contracts/` | JSON Schema/OpenAPI sinh từ Pydantic: hợp đồng chung cho Python, Rust, TS |
+| `server/` | Máy chủ nhóm tuỳ chọn (FastAPI + PostgreSQL); app chạy độc lập không cần nó. Xem [`server/README.md`](server/README.md) |
 | `docs/` | [Kiến trúc](docs/architecture.md), [giao thức IPC](docs/ipc-protocol.md), [ADR](docs/adr/) |
 | `scripts/` | `gen-contracts.ps1`: sinh lại hợp đồng · `build-release.ps1`: build bản phát hành + bộ cài |
 

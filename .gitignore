@@ -24,6 +24,7 @@ frontend-rust/src-tauri/binaries/
 # --- App data & secrets (never commit) ---
 .env
 .env.*
+!.env.example
 *.sqlite
 *.sqlite-journal
 /data/

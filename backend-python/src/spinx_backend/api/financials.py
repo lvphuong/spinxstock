@@ -7,8 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.common import Ticker
-from spinx_backend.contracts.financials import FinancialsView, ReportScope
+from spinx_contracts.common import Ticker
+from spinx_contracts.financials import FinancialsView, ReportScope
 
 router = APIRouter(prefix="/v1/financials", tags=["financials"])
 

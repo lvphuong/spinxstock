@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from spinx_backend.contracts.common import ContractModel, LogLevel
+from spinx_contracts.common import ContractModel, LogLevel
 
 PROTOCOL_VERSION = 1
 READY_PREFIX = "SPINX_READY "

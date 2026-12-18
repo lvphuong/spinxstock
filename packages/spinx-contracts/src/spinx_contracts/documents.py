@@ -7,8 +7,8 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from spinx_backend.contracts.common import ContractModel, ErrorBody, PeriodId, Sha256Hex, Ticker
-from spinx_backend.contracts.financials import (
+from spinx_contracts.common import ContractModel, ErrorBody, PeriodId, Sha256Hex, Ticker
+from spinx_contracts.financials import (
     AccountingRegime,
     AuditStatus,
     FinancialFact,
@@ -63,6 +63,14 @@ class DocumentMeta(ContractModel):
     regime: AccountingRegime = AccountingRegime.UNKNOWN
     ingest_status: IngestStatus = IngestStatus.PENDING
     page_quality: PageQualitySummary = Field(default_factory=PageQualitySummary)
+    extractor_version: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Phiên bản bộ bóc tách đã tạo số liệu của tài liệu; null = nạp trước khi có trường "
+            "này. Bản cao hơn thay bản thấp hơn khi đồng bộ với máy chủ nhóm."
+        ),
+    )
     uploaded_at: datetime
     error: ErrorBody | None = None
 

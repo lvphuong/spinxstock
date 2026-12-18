@@ -23,8 +23,8 @@ from pydantic.json_schema import JsonSchemaMode, models_json_schema
 from spinx_backend.app import create_app
 from spinx_backend.config import AppSettings
 from spinx_backend.contracts import INPUT_MODELS, OUTPUT_MODELS
-from spinx_backend.contracts.system import PROTOCOL_VERSION
 from spinx_backend.runtime import Runtime
+from spinx_contracts.system import PROTOCOL_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_OUT_DIR = REPO_ROOT / "contracts" / "schema"

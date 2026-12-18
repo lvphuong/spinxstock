@@ -12,11 +12,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from spinx_backend.contracts.financials import AccountingRegime, StatementType
 from spinx_backend.documents.bank_taxonomy import BANK_TEMPLATES, TemplateLine
 from spinx_backend.documents.statements import StatementRow
 from spinx_backend.documents.taxonomy import STATEMENT_PREFIX, line_defs, unmapped_canonical
 from spinx_backend.documents.text import fold, similarity
+from spinx_contracts.financials import AccountingRegime, StatementType
 
 MATCH_THRESHOLD = 0.75
 LEVEL_BONUS = 0.05

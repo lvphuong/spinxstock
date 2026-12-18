@@ -1,0 +1,88 @@
+# spinxstock team server: Caddy (TLS) -> api (FastAPI) -> PostgreSQL + pgvector.
+# Setup and operations: server/README.md. Values come from .env next to this file
+# (copy .env.example). Only Caddy publishes ports; db and api sit on an internal network.
+name: spinx-team
+
+x-server-image: &server-image
+  image: spinx-server:${SPINX_SERVER_TAG:-latest}
+
+services:
+  db:
+    # PostgreSQL 18 with pgvector 0.8.7 (0.8.2+ carries the fix for CVE-2026-3172)
+    image: pgvector/pgvector:0.8.7-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      SPINX_OWNER_PASSWORD: ${SPINX_OWNER_PASSWORD:?set SPINX_OWNER_PASSWORD in .env}
+      SPINX_APP_PASSWORD: ${SPINX_APP_PASSWORD:?set SPINX_APP_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql  # the PostgreSQL 18+ images keep data under this directory
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d spinx"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *server-image
+    pull_policy: never  # the api service builds this image; two builds of one tag collide
+    command: ["spinx-admin", "migrate"]
+    healthcheck:
+      disable: true  # one-shot job, not a server
+    environment:
+      SPINX_SERVER_DATABASE_URL: postgresql+asyncpg://spinx_owner:${SPINX_OWNER_PASSWORD}@db:5432/spinx
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
+
+  api:
+    <<: *server-image
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      SPINX_SERVER_DATABASE_URL: postgresql+asyncpg://spinx_app:${SPINX_APP_PASSWORD}@db:5432/spinx
+      SPINX_SERVER_NAME: ${SPINX_SERVER_NAME:-spinxstock team}
+      SPINX_SERVER_MIN_CLIENT_VERSION: ${SPINX_SERVER_MIN_CLIENT_VERSION:-0.1.0}
+      SPINX_SERVER_SHARE_MARKET_DATA: ${SPINX_SERVER_SHARE_MARKET_DATA:-true}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    environment:
+      SPINX_DOMAIN: ${SPINX_DOMAIN:?set SPINX_DOMAIN in .env}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge, backend]
+
+networks:
+  edge: {}
+  backend:
+    internal: true  # no route to the Internet for db and api
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}

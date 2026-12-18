@@ -14,7 +14,6 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from spinx_backend.contracts.common import ApiSource, Exchange
 from spinx_backend.providers.market.base import MarketDataError, MarketDataNotConfiguredError
 from spinx_backend.providers.market.dnse import (
     VN_TZ,
@@ -23,6 +22,7 @@ from spinx_backend.providers.market.dnse import (
     DnseProvider,
     sign_request,
 )
+from spinx_contracts.common import ApiSource, Exchange
 
 KEY, SECRET = "test-key", "test-secret"
 

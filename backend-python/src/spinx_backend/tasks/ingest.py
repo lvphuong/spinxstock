@@ -10,9 +10,6 @@ from typing import TYPE_CHECKING
 
 import structlog
 
-from spinx_backend.contracts.agent import ArtifactCreatedPayload, ArtifactKind, JobProgressPayload
-from spinx_backend.contracts.common import ErrorCode
-from spinx_backend.contracts.documents import DocumentMeta
 from spinx_backend.documents.excel import ExcelError
 from spinx_backend.documents.ingest import IngestError
 from spinx_backend.documents.ocr import OcrUnavailableError
@@ -21,6 +18,9 @@ from spinx_backend.providers.embeddings.base import EmbeddingError
 from spinx_backend.rag.indexer import IndexCancelledError, embed_pending, index_document_text
 from spinx_backend.services.documents import ingest_file
 from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_contracts.agent import ArtifactCreatedPayload, ArtifactKind, JobProgressPayload
+from spinx_contracts.common import ErrorCode
+from spinx_contracts.documents import DocumentMeta
 
 if TYPE_CHECKING:
     from spinx_backend.runtime import Runtime

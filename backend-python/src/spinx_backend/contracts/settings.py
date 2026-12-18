@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from spinx_backend.config import EmbeddingSettings, LLMSettings, MarketSettings, RagSettings
-from spinx_backend.contracts.common import ContractModel
+from spinx_contracts.common import ContractModel
 
 
 class EditableSettings(ContractModel):

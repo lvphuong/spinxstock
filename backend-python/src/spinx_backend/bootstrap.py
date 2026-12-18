@@ -25,12 +25,6 @@ from pydantic import SecretStr, ValidationError
 from spinx_backend import __version__
 from spinx_backend.app import create_app
 from spinx_backend.config import load_settings, prepare_data_dir
-from spinx_backend.contracts.system import (
-    PROTOCOL_VERSION,
-    READY_PREFIX,
-    BootstrapMessage,
-    Handshake,
-)
 from spinx_backend.platform_tweaks import (
     disable_power_throttling,
     patch_proactor_connection_lost,
@@ -38,6 +32,12 @@ from spinx_backend.platform_tweaks import (
 from spinx_backend.runtime import Runtime
 from spinx_backend.runtime_secrets import Secrets
 from spinx_backend.tasks.manager import TaskManager
+from spinx_contracts.system import (
+    PROTOCOL_VERSION,
+    READY_PREFIX,
+    BootstrapMessage,
+    Handshake,
+)
 
 log = structlog.stdlib.get_logger(__name__)
 

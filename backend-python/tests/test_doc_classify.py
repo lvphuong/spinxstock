@@ -4,13 +4,6 @@ import datetime as dt
 
 import pytest
 
-from spinx_backend.contracts.documents import DocumentType
-from spinx_backend.contracts.financials import (
-    AccountingRegime,
-    AuditStatus,
-    ReportScope,
-    StatementType,
-)
 from spinx_backend.documents.classify import (
     ReportPeriod,
     detect_audit_status,
@@ -25,6 +18,13 @@ from spinx_backend.documents.classify import (
 )
 from spinx_backend.documents.layout import group_rows
 from spinx_backend.documents.text import fold
+from spinx_contracts.documents import DocumentType
+from spinx_contracts.financials import (
+    AccountingRegime,
+    AuditStatus,
+    ReportScope,
+    StatementType,
+)
 from tests.pagebuilder import HEIGHT, box, text_box
 
 

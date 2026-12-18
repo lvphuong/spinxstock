@@ -1,0 +1,13 @@
+# The build context is the repository root: send only what the image needs.
+*
+!packages/spinx-contracts
+!server/pyproject.toml
+!server/uv.lock
+!server/README.md
+!server/src
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache

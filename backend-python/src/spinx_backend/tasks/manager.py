@@ -19,7 +19,8 @@ from typing import Protocol
 
 import structlog
 
-from spinx_backend.contracts.agent import (
+from spinx_backend.errors import ApiError
+from spinx_contracts.agent import (
     TERMINAL_EVENT_TYPES,
     EventPayload,
     RunCancelledPayload,
@@ -33,8 +34,7 @@ from spinx_backend.contracts.agent import (
     TaskEvent,
     Usage,
 )
-from spinx_backend.contracts.common import ErrorBody, ErrorCode
-from spinx_backend.errors import ApiError
+from spinx_contracts.common import ErrorBody, ErrorCode
 
 log = structlog.stdlib.get_logger(__name__)
 

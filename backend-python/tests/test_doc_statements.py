@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from spinx_backend.contracts.financials import StatementType
 from spinx_backend.documents.layout import TextBox
 from spinx_backend.documents.numbers import NumberStyle
 from spinx_backend.documents.statements import (
@@ -10,6 +9,7 @@ from spinx_backend.documents.statements import (
     extract_page_table,
     split_merged_amounts,
 )
+from spinx_contracts.financials import StatementType
 from tests.pagebuilder import (
     CODE_X,
     ROW_STEP,

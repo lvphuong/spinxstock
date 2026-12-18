@@ -18,8 +18,8 @@ from dataclasses import dataclass
 
 from spinx_backend.agent.citations import CITE_MARK, CitationRegistry
 from spinx_backend.agent.numbers import Quantity, Written, find_numbers, matches
-from spinx_backend.contracts.report import GroundingCheck
 from spinx_backend.documents.text import fold
+from spinx_contracts.report import GroundingCheck
 
 SECTION_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("facts", ("du lieu thuc te", "so lieu thuc te", "du lieu")),

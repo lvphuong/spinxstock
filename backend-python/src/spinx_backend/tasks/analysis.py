@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from spinx_backend import __version__
 from spinx_backend.agent.citations import CitationRegistry, cited_ids
 from spinx_backend.agent.grounding import (
     Sections,
@@ -24,26 +25,6 @@ from spinx_backend.agent.grounding import (
 )
 from spinx_backend.agent.prompt import SYSTEM_PROMPT, first_message
 from spinx_backend.agent.tools import Tool, ToolContext, enabled_tools, run_tool
-from spinx_backend.contracts.agent import (
-    ArtifactCreatedPayload,
-    ArtifactKind,
-    MessageDeltaPayload,
-    StepCompletedPayload,
-    StepKind,
-    StepOutcome,
-    StepStartedPayload,
-    ThinkingSummaryPayload,
-    ToolCallPayload,
-    ToolResultPayload,
-    Usage,
-)
-from spinx_backend.contracts.common import ErrorBody, ErrorCode
-from spinx_backend.contracts.report import (
-    DISCLAIMER_VI,
-    GroundingCheck,
-    Report,
-    ReportSection,
-)
 from spinx_backend.errors import ApiError
 from spinx_backend.providers.factory import AgentConfig
 from spinx_backend.providers.llm.base import (
@@ -61,7 +42,30 @@ from spinx_backend.providers.llm.base import (
     TurnCompleted,
     UsageReport,
 )
+from spinx_backend.storage.db import Database
 from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_contracts.agent import (
+    ArtifactCreatedPayload,
+    ArtifactKind,
+    MessageDeltaPayload,
+    RunRequest,
+    StepCompletedPayload,
+    StepKind,
+    StepOutcome,
+    StepStartedPayload,
+    ThinkingSummaryPayload,
+    ToolCallPayload,
+    ToolResultPayload,
+    Usage,
+)
+from spinx_contracts.common import ErrorBody, ErrorCode, Period
+from spinx_contracts.report import (
+    DISCLAIMER_VI,
+    DataAsOf,
+    GroundingCheck,
+    Report,
+    ReportSection,
+)
 
 if TYPE_CHECKING:
     from spinx_backend.runtime import Runtime
@@ -82,6 +86,7 @@ class AnalysisRunner:
         self._llm = llm
         self._usage = Usage()
         self._steps = 0
+        self._answered_models: list[str] = []
 
     @property
     def provider(self) -> str | None:
@@ -135,6 +140,8 @@ class AnalysisRunner:
                     self._add_usage(event)
                 elif isinstance(event, TurnCompleted):
                     completed = event
+                    if event.model and event.model not in self._answered_models:
+                        self._answered_models.append(event.model)
         except LLMProviderError as exc:
             await ctx.emit(
                 StepCompletedPayload(
@@ -315,6 +322,7 @@ class AnalysisRunner:
                 f"Agent chưa xong sau {self._config.max_turns} lượt; hãy thu hẹp câu hỏi.",
             )
         report = self._build_report(request.question, ticker, final_text, sections, check, registry)
+        report = Report.model_validate({**report.model_dump(), **self._run_metadata(request)})
         self._runtime.database().save_report(report)
         await ctx.emit(
             ArtifactCreatedPayload(
@@ -369,3 +377,27 @@ class AnalysisRunner:
             citations=registry.citations(cited_ids(text)),
             grounding=check,
         )
+
+    def _run_metadata(self, request: RunRequest) -> dict[str, object]:
+        """What a reader of the report (possibly on another machine) needs to judge it."""
+        embeddings = self._runtime.embeddings()
+        return {
+            "question": request.question,
+            "effort": self._config.effort,
+            "answered_models": list(self._answered_models),
+            "usage": self._usage,
+            "data_as_of": data_as_of(self._runtime.database(), request.ticker),
+            "scope_document_ids": list(request.options.document_ids),
+            "embedding_model_id": embeddings.model_id if embeddings else None,
+            "app_version": __version__,
+        }
+
+
+def data_as_of(db: Database, ticker: str | None) -> DataAsOf | None:
+    """The newest price session and statement period stored for ``ticker`` (no network)."""
+    if ticker is None:
+        return None
+    bars = db.latest_prices(ticker, 1)
+    periods = db.fact_periods(ticker)
+    latest = max(periods, key=lambda p: Period.parse(p).end_order) if periods else None
+    return DataAsOf(last_price_date=bars[0].date if bars else None, latest_period=latest)

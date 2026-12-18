@@ -19,7 +19,7 @@ import numpy as np
 from spinx_backend.documents.text import fold
 from spinx_backend.providers.embeddings.base import EmbeddingProvider
 from spinx_backend.rag.chunking import Chunk
-from spinx_backend.storage.db import Database
+from spinx_backend.storage.db import Database, fts_text
 
 RRF_K = 60
 CANDIDATES = 60
@@ -77,7 +77,7 @@ class ChunkStore:
             )
             conn.executemany(
                 "INSERT INTO chunks_fts (chunk_id, folded) VALUES (?, ?)",
-                [(r[0], fold(f"{r[6] or ''} {r[7]}")) for r in rows],
+                [(r[0], fts_text(r[6], r[7])) for r in rows],
             )
 
     def chunk_count(self, document_id: str) -> int:

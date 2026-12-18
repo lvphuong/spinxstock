@@ -100,7 +100,7 @@ def tool_turn(*calls: tuple[str, dict[str, Any]]) -> Step:
         ]
         events: list[LLMEvent] = [ThinkingSummary("Lấy số liệu cần thiết."), UsageReport(100, 20)]
         events += [ToolUseRequested(p.call_id, p.name, p.arguments) for p in parts]
-        events.append(TurnCompleted("tool_use", ChatMessage(Role.ASSISTANT, parts)))
+        events.append(TurnCompleted("tool_use", ChatMessage(Role.ASSISTANT, parts), request.model))
         return events
 
     return step
@@ -113,7 +113,7 @@ def text_turn(write: Callable[[LLMRequest], str]) -> Step:
             TextDelta(text[: len(text) // 2]),
             TextDelta(text[len(text) // 2 :]),
             UsageReport(200, 300, cache_read_input_tokens=50),
-            TurnCompleted("end_turn", ChatMessage(Role.ASSISTANT, [TextPart(text)])),
+            TurnCompleted("end_turn", ChatMessage(Role.ASSISTANT, [TextPart(text)]), request.model),
         ]
 
     return step

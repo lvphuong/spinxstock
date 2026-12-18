@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 
 from spinx_backend import credential_store
-from spinx_backend.contracts.system import SecretAccount
 from spinx_backend.credential_store import decode_blob, env_name, load_stored_secrets, target_name
+from spinx_contracts.system import SecretAccount
 
 
 def test_target_and_env_names_match_the_rust_core() -> None:

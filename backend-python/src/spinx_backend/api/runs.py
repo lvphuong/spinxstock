@@ -9,13 +9,13 @@ from fastapi import APIRouter, Header, Query, status
 from fastapi.responses import StreamingResponse
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.agent import RunCreated, RunKind, RunRequest, RunStatus, TaskEvent
-from spinx_backend.contracts.common import ErrorCode
 from spinx_backend.errors import ApiError
 from spinx_backend.providers.factory import resolve_agent
 from spinx_backend.tasks.analysis import AnalysisRunner
 from spinx_backend.tasks.demo import DemoRunner
 from spinx_backend.tasks.manager import Runner
+from spinx_contracts.agent import RunCreated, RunKind, RunRequest, RunStatus, TaskEvent
+from spinx_contracts.common import ErrorCode
 
 router = APIRouter(prefix="/v1/runs", tags=["runs"])
 

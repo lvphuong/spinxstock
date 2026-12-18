@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from spinx_backend.contracts.documents import PageQuality
+from spinx_contracts.documents import PageQuality
 
 
 class TextSource(StrEnum):

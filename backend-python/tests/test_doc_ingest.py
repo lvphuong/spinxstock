@@ -6,16 +6,6 @@ from decimal import Decimal
 
 import pytest
 
-from spinx_backend.contracts.common import DocumentSource, VerificationStatus
-from spinx_backend.contracts.documents import DocumentType, IngestStatus
-from spinx_backend.contracts.financials import (
-    AccountingRegime,
-    AuditStatus,
-    FinancialFact,
-    ReportScope,
-    StatementType,
-    Unit,
-)
 from spinx_backend.documents.ingest import (
     IngestError,
     IngestResult,
@@ -23,6 +13,16 @@ from spinx_backend.documents.ingest import (
     ticker_from_file_name,
 )
 from spinx_backend.documents.layout import PageText
+from spinx_contracts.common import DocumentSource, VerificationStatus
+from spinx_contracts.documents import DocumentType, IngestStatus
+from spinx_contracts.financials import (
+    AccountingRegime,
+    AuditStatus,
+    FinancialFact,
+    ReportScope,
+    StatementType,
+    Unit,
+)
 from tests.pagebuilder import Row, statement_page, text_page
 from tests.synthetic_report import BALANCE_SHEET, enterprise_report
 

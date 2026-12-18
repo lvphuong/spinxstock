@@ -8,15 +8,15 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.common import ErrorCode, Ticker
-from spinx_backend.contracts.market import (
+from spinx_backend.errors import ApiError
+from spinx_backend.providers.market.base import MarketDataError, MarketDataNotConfiguredError
+from spinx_contracts.common import ErrorCode, Ticker
+from spinx_contracts.market import (
     CompanyProfile,
     ForeignTradingDay,
     MarketStatus,
     PriceBarEOD,
 )
-from spinx_backend.errors import ApiError
-from spinx_backend.providers.market.base import MarketDataError, MarketDataNotConfiguredError
 
 router = APIRouter(prefix="/v1/market", tags=["market"])
 MAX_PRICE_DAYS = 366 * 10

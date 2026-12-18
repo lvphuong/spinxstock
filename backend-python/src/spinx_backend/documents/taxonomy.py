@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from spinx_backend.contracts.financials import AccountingRegime, StatementType
+from spinx_contracts.financials import AccountingRegime, StatementType
 
 
 @dataclass(frozen=True, slots=True)

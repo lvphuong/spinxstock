@@ -11,20 +11,20 @@ from fastapi import APIRouter, Query, Response, status
 from fastapi import Path as PathParam
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.agent import RunCreated, RunKind, RunRequest
-from spinx_backend.contracts.common import ErrorCode, Sha256Hex, Ticker
-from spinx_backend.contracts.documents import (
-    DocumentDetail,
-    DocumentIndexStatus,
-    DocumentIngestRequest,
-    DocumentListItem,
-)
 from spinx_backend.documents.ingest import IngestError
 from spinx_backend.documents.pdf import render_page_png
 from spinx_backend.errors import ApiError
 from spinx_backend.runtime import Runtime
 from spinx_backend.services.documents import check_source
 from spinx_backend.tasks.ingest import IndexRunner, IngestRunner
+from spinx_contracts.agent import RunCreated, RunKind, RunRequest
+from spinx_contracts.common import ErrorCode, Sha256Hex, Ticker
+from spinx_contracts.documents import (
+    DocumentDetail,
+    DocumentIndexStatus,
+    DocumentIngestRequest,
+    DocumentListItem,
+)
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 

@@ -13,18 +13,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from spinx_backend.contracts.common import DocumentSource, VerificationStatus
-from spinx_backend.contracts.financials import (
-    AccountingRegime,
-    AuditStatus,
-    CashFlowMethod,
-    FinancialFact,
-    FinancialStatement,
-    LineItem,
-    ReportScope,
-    StatementType,
-    Unit,
-)
 from spinx_backend.documents.bank_taxonomy import BANK_RULES
 from spinx_backend.documents.classify import ReportPeriod, point_period_id
 from spinx_backend.documents.mapping import MappedRow, map_rows
@@ -44,6 +32,18 @@ from spinx_backend.documents.validate import (
     check_rules,
     derive_unreadable,
     resolve,
+)
+from spinx_contracts.common import DocumentSource, VerificationStatus
+from spinx_contracts.financials import (
+    AccountingRegime,
+    AuditStatus,
+    CashFlowMethod,
+    FinancialFact,
+    FinancialStatement,
+    LineItem,
+    ReportScope,
+    StatementType,
+    Unit,
 )
 
 _POINT_STATEMENTS = (StatementType.BALANCE_SHEET, StatementType.OFF_BALANCE_SHEET)

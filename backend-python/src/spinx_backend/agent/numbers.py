@@ -12,19 +12,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from enum import StrEnum
 
-from spinx_backend.contracts.financials import Unit
+from spinx_contracts.financials import Unit
+from spinx_contracts.report import QuantityKind
 
-
-class Kind(StrEnum):
-    MONEY = "money"  # VND
-    PER_SHARE = "per_share"  # VND / share
-    PERCENT = "percent"  # 12.34 means 12.34 %
-    TIMES = "times"
-    SHARES = "shares"
-    DAYS = "days"
-    PLAIN = "plain"  # no unit known: compatible with every kind
+Kind = QuantityKind  # unit family of a parsed or cited number
 
 
 @dataclass(frozen=True, slots=True)

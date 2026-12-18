@@ -8,13 +8,14 @@ from decimal import Decimal
 import pytest
 
 from spinx_backend.analytics.engine import FactTable, PeriodKey, compute_metrics
-from spinx_backend.contracts.common import (
+from spinx_backend.documents.ingest import ingest_pages
+from spinx_contracts.common import (
     ApiSource,
     ComputedSource,
     DocumentSource,
     VerificationStatus,
 )
-from spinx_backend.contracts.financials import (
+from spinx_contracts.financials import (
     AccountingRegime,
     FinancialFact,
     LineItem,
@@ -22,8 +23,7 @@ from spinx_backend.contracts.financials import (
     StatementType,
     Unit,
 )
-from spinx_backend.contracts.market import PriceBarEOD
-from spinx_backend.documents.ingest import ingest_pages
+from spinx_contracts.market import PriceBarEOD
 from tests.synthetic_report import enterprise_report
 
 DOC = "cd" * 32

@@ -13,8 +13,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Protocol, runtime_checkable
 
-from spinx_backend.contracts.common import Ticker
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
+from spinx_contracts.common import Ticker
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 
 
 class MarketDataError(RuntimeError):

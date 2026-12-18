@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from pydantic import SecretStr
 
-from spinx_backend.contracts.system import ProviderSecrets
+from spinx_contracts.system import ProviderSecrets
 
 
 @dataclass(frozen=True, slots=True)

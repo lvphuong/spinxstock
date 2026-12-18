@@ -124,11 +124,51 @@
       "Citation": {
         "additionalProperties": false,
         "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị đã định dạng agent đã thấy, ví dụ '156.116 tỷ đồng'.",
+            "title": "Display"
+          },
+          "fact_ids": {
+            "description": "Fact gốc của giá trị, nếu có.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fact Ids",
+            "type": "array"
+          },
           "id": {
             "description": "Được tham chiếu trong markdown dưới dạng [^c1].",
             "pattern": "^c\\d+$",
             "title": "Id",
             "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nhãn của giá trị agent đã thấy; null ở báo cáo cũ.",
+            "title": "Label"
+          },
+          "quantities": {
+            "description": "Các đại lượng bước kiểm tra số liệu đã so khớp (đoạn văn: mọi con số in trong đoạn), để người nhận báo cáo kiểm tra lại được.",
+            "items": {
+              "$ref": "#/components/schemas/CitedQuantity"
+            },
+            "title": "Quantities",
+            "type": "array"
           },
           "source": {
             "discriminator": {
@@ -155,9 +195,33 @@
         },
         "required": [
           "id",
-          "source"
+          "source",
+          "label",
+          "display",
+          "quantities",
+          "fact_ids"
         ],
         "title": "Citation",
+        "type": "object"
+      },
+      "CitedQuantity": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/QuantityKind"
+          },
+          "value": {
+            "description": "Giá trị chuẩn hoá: tiền theo đồng, tỷ lệ theo %.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "kind"
+        ],
+        "title": "CitedQuantity",
         "type": "object"
       },
       "CompanyProfile": {
@@ -284,6 +348,45 @@
           "description"
         ],
         "title": "ComputedSource",
+        "type": "object"
+      },
+      "DataAsOf": {
+        "additionalProperties": false,
+        "description": "The newest data the machine held when the report was written.",
+        "properties": {
+          "last_price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phiên giá cuối cùng có trong cache.",
+            "title": "Last Price Date"
+          },
+          "latest_period": {
+            "anyOf": [
+              {
+                "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+                "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kỳ BCTC mới nhất có số liệu của mã.",
+            "title": "Latest Period"
+          }
+        },
+        "required": [
+          "last_price_date",
+          "latest_period"
+        ],
+        "title": "DataAsOf",
         "type": "object"
       },
       "DocumentDetail": {
@@ -437,6 +540,19 @@
               }
             ]
           },
+          "extractor_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phiên bản bộ bóc tách đã tạo số liệu của tài liệu; null = nạp trước khi có trường này. Bản cao hơn thay bản thấp hơn khi đồng bộ với máy chủ nhóm.",
+            "title": "Extractor Version"
+          },
           "file_name": {
             "title": "File Name",
             "type": "string"
@@ -535,6 +651,7 @@
           "regime",
           "ingest_status",
           "page_quality",
+          "extractor_version",
           "uploaded_at",
           "error"
         ],
@@ -840,6 +957,7 @@
       "ErrorCode": {
         "enum": [
           "AUTH_INVALID",
+          "FORBIDDEN",
           "PROTOCOL_MISMATCH",
           "VALIDATION_ERROR",
           "NOT_FOUND",
@@ -1963,6 +2081,20 @@
         "title": "PriceBarEOD",
         "type": "object"
       },
+      "QuantityKind": {
+        "description": "Unit family of a normalised quantity (what the grounding check compares).",
+        "enum": [
+          "money",
+          "per_share",
+          "percent",
+          "times",
+          "shares",
+          "days",
+          "plain"
+        ],
+        "title": "QuantityKind",
+        "type": "string"
+      },
       "RagSettings-Input": {
         "properties": {
           "chunk_chars": {
@@ -2040,6 +2172,36 @@
             "$ref": "#/components/schemas/ReportSection",
             "description": "(2) Phân tích / diễn giải."
           },
+          "answered_models": {
+            "description": "Các model thực sự trả lời, theo thứ tự; khác `model` khi có fallback.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Answered Models",
+            "type": "array"
+          },
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Người chia sẻ (báo cáo nhóm); null = báo cáo của máy này."
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/Citation"
@@ -2051,6 +2213,40 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataAsOf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mức effort đã gửi cho model.",
+            "title": "Effort"
+          },
+          "embedding_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "model_id embedding dùng cho tìm kiếm tài liệu (RAG).",
+            "title": "Embedding Model Id"
           },
           "facts": {
             "$ref": "#/components/schemas/ReportSection",
@@ -2064,6 +2260,7 @@
             "type": "string"
           },
           "model": {
+            "description": "Model đã cấu hình cho lượt chạy.",
             "title": "Model",
             "type": "string"
           },
@@ -2071,9 +2268,29 @@
             "title": "Provider",
             "type": "string"
           },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Câu hỏi đầy đủ của người dùng.",
+            "title": "Question"
+          },
           "risks_disclaimer": {
             "$ref": "#/components/schemas/ReportSection",
             "description": "(3) Rủi ro và miễn trừ trách nhiệm."
+          },
+          "scope_document_ids": {
+            "description": "Tài liệu người dùng giới hạn cho lượt chạy; rỗng = mọi tài liệu của mã.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Scope Document Ids",
+            "type": "array"
           },
           "ticker": {
             "anyOf": [
@@ -2091,6 +2308,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Token đã dùng cho cả lượt chạy."
           }
         },
         "required": [
@@ -2104,9 +2332,45 @@
           "analysis",
           "risks_disclaimer",
           "citations",
-          "grounding"
+          "grounding",
+          "question",
+          "effort",
+          "answered_models",
+          "usage",
+          "data_as_of",
+          "scope_document_ids",
+          "embedding_model_id",
+          "app_version",
+          "author"
         ],
         "title": "Report",
+        "type": "object"
+      },
+      "ReportAuthor": {
+        "additionalProperties": false,
+        "description": "Who shared a team report (set by the team server; null for this machine's reports).",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "display_name"
+        ],
+        "title": "ReportAuthor",
         "type": "object"
       },
       "ReportScope": {
@@ -2479,6 +2743,43 @@
         ],
         "title": "Unit",
         "type": "string"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "cache_creation_input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Cache Creation Input Tokens",
+            "type": "integer"
+          },
+          "cache_read_input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "cache_read_input_tokens",
+          "cache_creation_input_tokens"
+        ],
+        "title": "Usage",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {

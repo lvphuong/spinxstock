@@ -114,6 +114,21 @@ class Period:
         return cls(year, PeriodType.FULL_YEAR)
 
     @property
+    def end_order(self) -> tuple[int, int]:
+        """Chronological sort key of the period's end: (fiscal year, month of the fiscal year
+        it ends in). Q1 < H1 = Q2 < 9M = Q3 < FY = H2 = Q4; periods ending together tie."""
+        match self.period_type:
+            case PeriodType.QUARTER:
+                month = 3 * (self.index or 1)
+            case PeriodType.HALF:
+                month = 6 * (self.index or 1)
+            case PeriodType.NINE_MONTHS:
+                month = 9
+            case PeriodType.FULL_YEAR:
+                month = 12
+        return (self.fiscal_year, month)
+
+    @property
     def id(self) -> str:
         match self.period_type:
             case PeriodType.QUARTER:
@@ -180,6 +195,7 @@ DecimalStr = Annotated[
 
 class ErrorCode(StrEnum):
     AUTH_INVALID = "AUTH_INVALID"
+    FORBIDDEN = "FORBIDDEN"  # signed in, but the role does not allow it (team server)
     PROTOCOL_MISMATCH = "PROTOCOL_MISMATCH"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     NOT_FOUND = "NOT_FOUND"

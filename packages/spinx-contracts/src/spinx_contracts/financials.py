@@ -13,7 +13,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from spinx_backend.contracts.common import (
+from spinx_contracts.common import (
     ContractModel,
     DecimalStr,
     PeriodId,

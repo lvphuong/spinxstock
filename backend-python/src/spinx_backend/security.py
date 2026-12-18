@@ -8,9 +8,9 @@ from typing import Annotated
 
 from fastapi import Header
 
-from spinx_backend.contracts.common import ErrorCode
-from spinx_backend.contracts.system import PROTOCOL_VERSION
 from spinx_backend.errors import ApiError
+from spinx_contracts.common import ErrorCode
+from spinx_contracts.system import PROTOCOL_VERSION
 
 PROTOCOL_HEADER = "X-Spinx-Protocol"
 

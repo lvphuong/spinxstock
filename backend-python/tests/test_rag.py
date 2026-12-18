@@ -11,7 +11,6 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from spinx_backend.contracts.documents import PageQuality
 from spinx_backend.documents.layout import PageText, TextBox, TextSource
 from spinx_backend.providers.embeddings.base import EmbeddingError
 from spinx_backend.providers.embeddings.ollama import OllamaEmbeddings
@@ -19,6 +18,7 @@ from spinx_backend.providers.embeddings.voyage import VoyageEmbeddings
 from spinx_backend.rag.chunking import chunk_pages
 from spinx_backend.rag.store import fts_query
 from spinx_backend.runtime import Runtime
+from spinx_contracts.documents import PageQuality
 from tests.fakes import FakeEmbeddings
 from tests.test_api import parse_sse
 from tests.test_api_data import _ingest

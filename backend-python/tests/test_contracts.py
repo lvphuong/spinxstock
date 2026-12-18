@@ -7,8 +7,9 @@ from decimal import Decimal
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from spinx_backend.contracts.agent import StepOutcome, TaskEvent, ToolResultPayload
-from spinx_backend.contracts.common import (
+from spinx_backend.tools import export_schema
+from spinx_contracts.agent import StepOutcome, TaskEvent, ToolResultPayload
+from spinx_contracts.common import (
     ApiSource,
     DocumentSource,
     Period,
@@ -16,7 +17,7 @@ from spinx_backend.contracts.common import (
     SourceRef,
     VerificationStatus,
 )
-from spinx_backend.contracts.financials import (
+from spinx_contracts.financials import (
     AccountingRegime,
     FinancialFact,
     LineItem,
@@ -24,7 +25,7 @@ from spinx_backend.contracts.financials import (
     StatementType,
     Unit,
 )
-from spinx_backend.tools import export_schema
+from spinx_contracts.report import Report
 
 DOC_ID = "a" * 64
 
@@ -168,3 +169,41 @@ def test_schema_defines_every_event_payload() -> None:
     assert set(mapping) >= {"run.started", "tool.call", "tool.result", "run.completed"}
     # Output schemas list defaulted fields as required (non-optional in generated types).
     assert "kind" in definitions["DocumentSource"]["required"]
+
+
+def test_report_saved_before_run_metadata_still_loads() -> None:
+    """Reports stored by earlier builds lack the run metadata and citation details."""
+    old = {
+        "id": "rpt_0123456789abcdef",
+        "ticker": "ABC",
+        "title": "ABC: Sức khỏe tài chính?",
+        "created_at": "2026-12-17T08:00:00Z",
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "facts": {"markdown": "- Tổng tài sản [^c1]"},
+        "analysis": {"markdown": ""},
+        "risks_disclaimer": {"markdown": ""},
+        "citations": [
+            {
+                "id": "c1",
+                "source": {"kind": "document", "document_id": "ab" * 32, "file_name": "x.pdf",
+                           "page": 3},
+            }
+        ],
+        "grounding": {"checked_numbers": 1, "unmatched": [], "passed": True},
+    }  # fmt: skip
+    report = Report.model_validate(old)
+    assert report.question is None
+    assert report.answered_models == []
+    assert report.author is None
+    assert report.citations[0].quantities == []
+    assert report.citations[0].label is None
+
+
+def test_period_end_order_is_chronological() -> None:
+    order = ["2025Q1", "2025H1", "2025Q2", "20259M", "2025Q3", "2025FY", "2025H2", "2025Q4"]
+    keys = [Period.parse(p).end_order for p in order]
+    assert keys == sorted(keys)
+    assert Period.parse("2025H1").end_order == Period.parse("2025Q2").end_order
+    assert Period.parse("2025FY").end_order == Period.parse("2025Q4").end_order
+    assert Period.parse("2024FY").end_order < Period.parse("2025Q1").end_order

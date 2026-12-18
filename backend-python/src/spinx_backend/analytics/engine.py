@@ -27,10 +27,10 @@ from decimal import Decimal
 import numpy as np
 import pandas as pd
 
-from spinx_backend.contracts.analytics import Metric, MetricCategory
-from spinx_backend.contracts.common import ComputedSource, SourceRef, VerificationStatus
-from spinx_backend.contracts.financials import FinancialFact, Unit
-from spinx_backend.contracts.market import PriceBarEOD
+from spinx_contracts.analytics import Metric, MetricCategory
+from spinx_contracts.common import ComputedSource, SourceRef, VerificationStatus
+from spinx_contracts.financials import FinancialFact, Unit
+from spinx_contracts.market import PriceBarEOD
 
 PAR_VALUE = 10_000.0
 DAYS_PER_YEAR = 365.0

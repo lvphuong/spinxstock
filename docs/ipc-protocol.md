@@ -3,8 +3,8 @@
 Webview (React) ⇄ **lõi Rust (Tauri)** ⇄ **sidecar Python (FastAPI)**. Webview không bao giờ nói
 chuyện trực tiếp với Python: mọi lời gọi đi qua lệnh Tauri, token xác thực chỉ nằm trong tiến trình Rust.
 
-Kiểu dữ liệu của mọi thông điệp được định nghĩa trong `backend-python/src/spinx_backend/contracts/`
-và sinh ra `contracts/schema/contracts.schema.json` (xem [`contracts/README.md`](../contracts/README.md)).
+Kiểu dữ liệu của mọi thông điệp được định nghĩa trong package `spinx_contracts`
+(`packages/spinx-contracts/`) và sinh ra `contracts/schema/contracts.schema.json` (xem [`contracts/README.md`](../contracts/README.md)).
 
 ## 1. Khởi động (handshake)
 

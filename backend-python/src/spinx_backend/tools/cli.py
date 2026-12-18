@@ -30,9 +30,6 @@ from pydantic import SecretStr
 
 from spinx_backend.analytics.engine import compute_metrics
 from spinx_backend.config import AppSettings, load_settings, prepare_data_dir
-from spinx_backend.contracts.agent import EventPayload, RunKind, RunRequest, TaskEvent
-from spinx_backend.contracts.common import VerificationStatus
-from spinx_backend.contracts.system import ProviderSecrets, SecretAccount
 from spinx_backend.credential_store import load_stored_secrets
 from spinx_backend.documents.ocr import RapidOcrEngine
 from spinx_backend.logging_setup import configure_logging
@@ -48,6 +45,9 @@ from spinx_backend.runtime_secrets import Secrets
 from spinx_backend.services.documents import DocumentStore, ingest_file
 from spinx_backend.services.market import MarketService
 from spinx_backend.storage.db import Database, database_path
+from spinx_contracts.agent import EventPayload, RunKind, RunRequest, TaskEvent
+from spinx_contracts.common import VerificationStatus
+from spinx_contracts.system import ProviderSecrets, SecretAccount
 
 
 def default_data_dir() -> Path:

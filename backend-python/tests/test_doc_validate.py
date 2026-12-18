@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from spinx_backend.contracts.common import VerificationStatus
-from spinx_backend.contracts.financials import AccountingRegime, StatementType
 from spinx_backend.documents.taxonomy import Term, parse_rule, rules_for, unmapped_canonical
 from spinx_backend.documents.validate import check_rules, derive_unreadable, resolve
+from spinx_contracts.common import VerificationStatus
+from spinx_contracts.financials import AccountingRegime, StatementType
 
 D = Decimal
 

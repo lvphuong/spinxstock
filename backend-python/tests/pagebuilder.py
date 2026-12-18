@@ -6,8 +6,8 @@ Geometry mimics an A4 Vietnamese financial statement: labels on the left, "Mã s
 
 from __future__ import annotations
 
-from spinx_backend.contracts.documents import PageQuality
 from spinx_backend.documents.layout import PageText, TextBox, TextSource
+from spinx_contracts.documents import PageQuality
 
 WIDTH = 595.0
 HEIGHT = 842.0

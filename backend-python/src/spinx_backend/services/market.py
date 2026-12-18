@@ -9,9 +9,9 @@ from __future__ import annotations
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from spinx_backend.providers.market.base import MarketDataProvider
 from spinx_backend.storage.db import Database
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 SESSION_CLOSE = dt.time(15, 30)

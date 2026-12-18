@@ -10,15 +10,15 @@ import datetime as dt
 import re
 from dataclasses import dataclass
 
-from spinx_backend.contracts.documents import DocumentType
-from spinx_backend.contracts.financials import (
+from spinx_backend.documents.layout import PageText, Row, group_rows
+from spinx_backend.documents.text import fold, similarity
+from spinx_contracts.documents import DocumentType
+from spinx_contracts.financials import (
     AccountingRegime,
     AuditStatus,
     ReportScope,
     StatementType,
 )
-from spinx_backend.documents.layout import PageText, Row, group_rows
-from spinx_backend.documents.text import fold, similarity
 
 TITLE_PHRASES: dict[StatementType, tuple[str, ...]] = {
     StatementType.BALANCE_SHEET: ("bang can doi ke toan", "bao cao tinh hinh tai chinh"),

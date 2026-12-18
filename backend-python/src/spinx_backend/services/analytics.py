@@ -5,11 +5,11 @@ from __future__ import annotations
 import datetime as dt
 
 from spinx_backend.analytics.engine import AnalyticsResult, compute_metrics
-from spinx_backend.contracts.financials import ReportScope
-from spinx_backend.contracts.market import PriceBarEOD
 from spinx_backend.providers.market.base import MarketDataError
 from spinx_backend.services.market import MarketService
 from spinx_backend.storage.db import Database
+from spinx_contracts.financials import ReportScope
+from spinx_contracts.market import PriceBarEOD
 
 PRICE_LOOKBACK = dt.timedelta(days=14)
 

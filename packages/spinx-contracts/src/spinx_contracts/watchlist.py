@@ -6,8 +6,8 @@ import datetime as dt
 
 from pydantic import Field
 
-from spinx_backend.contracts.analytics import Metric
-from spinx_backend.contracts.common import (
+from spinx_contracts.analytics import Metric
+from spinx_contracts.common import (
     ContractModel,
     DecimalStr,
     Exchange,
@@ -15,7 +15,7 @@ from spinx_backend.contracts.common import (
     SourceRef,
     Ticker,
 )
-from spinx_backend.contracts.report import ReportSummary
+from spinx_contracts.report import ReportSummary
 
 
 class LastClose(ContractModel):

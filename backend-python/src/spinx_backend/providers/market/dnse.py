@@ -35,12 +35,12 @@ import httpx
 import structlog
 from pydantic import JsonValue, SecretStr
 
-from spinx_backend.contracts.common import ApiSource, Exchange
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from spinx_backend.providers.market.base import (
     MarketDataError,
     MarketDataNotConfiguredError,
 )
+from spinx_contracts.common import ApiSource, Exchange
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 
 log = structlog.get_logger(__name__)
 

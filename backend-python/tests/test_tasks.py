@@ -4,16 +4,16 @@ import asyncio
 
 import pytest
 
-from spinx_backend.contracts.agent import (
+from spinx_backend.errors import ApiError
+from spinx_backend.tasks.manager import RunOutcome, TaskContext, TaskManager
+from spinx_contracts.agent import (
     MessageDeltaPayload,
     RunCompletedPayload,
     RunKind,
     RunRequest,
     TaskEvent,
 )
-from spinx_backend.contracts.common import ErrorCode
-from spinx_backend.errors import ApiError
-from spinx_backend.tasks.manager import RunOutcome, TaskContext, TaskManager
+from spinx_contracts.common import ErrorCode
 
 
 class _Runner:

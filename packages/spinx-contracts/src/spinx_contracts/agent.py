@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue
 
-from spinx_backend.contracts.common import ContractModel, ErrorBody, SourceRef, Ticker
+from spinx_contracts.common import ContractModel, ErrorBody, SourceRef, Ticker
 
 
 class RunKind(StrEnum):

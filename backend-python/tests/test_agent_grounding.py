@@ -19,8 +19,8 @@ from spinx_backend.agent.numbers import (
     matches,
     to_quantity,
 )
-from spinx_backend.contracts.common import ApiSource, ComputedSource, DocumentSource
-from spinx_backend.contracts.financials import Unit
+from spinx_contracts.common import ApiSource, ComputedSource, DocumentSource
+from spinx_contracts.financials import Unit
 
 DOC = "a" * 64
 

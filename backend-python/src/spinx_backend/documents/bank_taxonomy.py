@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from spinx_backend.contracts.financials import StatementType
 from spinx_backend.documents.taxonomy import Rule, parse_rule
+from spinx_contracts.financials import StatementType
 
 
 @dataclass(frozen=True, slots=True)

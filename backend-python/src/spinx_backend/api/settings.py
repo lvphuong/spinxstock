@@ -19,10 +19,10 @@ from spinx_backend.config import (
     env_overrides,
     save_settings_sections,
 )
-from spinx_backend.contracts.common import ErrorCode
 from spinx_backend.contracts.settings import EditableSettings, SettingsView
 from spinx_backend.errors import ApiError
 from spinx_backend.runtime import Runtime
+from spinx_contracts.common import ErrorCode
 
 router = APIRouter(prefix="/v1/settings", tags=["settings"])
 

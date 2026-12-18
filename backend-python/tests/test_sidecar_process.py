@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from spinx_backend.contracts.system import READY_PREFIX, Handshake
+from spinx_contracts.system import READY_PREFIX, Handshake
 
 TOKEN = "proc-token-" + "y" * 32
 

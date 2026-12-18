@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from spinx_backend.contracts.financials import AccountingRegime, StatementType
 from spinx_backend.documents.mapping import label_score, map_rows, strip_enumerator
 from spinx_backend.documents.statements import StatementRow
+from spinx_contracts.financials import AccountingRegime, StatementType
 
 
 def _row(label: str, code: str | None = None, indent: float = 60) -> StatementRow:

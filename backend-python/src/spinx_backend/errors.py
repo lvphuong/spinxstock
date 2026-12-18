@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from spinx_backend.contracts.common import ErrorBody, ErrorCode
+from spinx_contracts.common import ErrorBody, ErrorCode
 
 log = structlog.stdlib.get_logger(__name__)
 

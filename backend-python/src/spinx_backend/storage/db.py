@@ -10,7 +10,12 @@ annual report, next year's comparative column), :meth:`Database.best_facts` pick
 2. a restated comparative over the figure originally published;
 3. the document whose own reporting period it is over a comparative column;
 4. audited, then reviewed, over unaudited;
-5. the most recent document.
+5. the most recent document: the later end of its reporting period (so 9M beats H1 and an annual
+   report ties with a Q4 report), then the later upload.
+
+Schema version 1 is ``_SCHEMA`` as first released; every later change is a step in
+``_MIGRATIONS``, recorded in ``PRAGMA user_version``. A step only adds (tables, columns, indexes)
+or repairs data, never drops anything, so a database upgraded here still opens in older builds.
 """
 
 from __future__ import annotations
@@ -19,24 +24,24 @@ import datetime as dt
 import json
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
-from spinx_backend.contracts.common import VerificationStatus
-from spinx_backend.contracts.documents import DocumentMeta
-from spinx_backend.contracts.financials import (
+from spinx_backend.documents.assemble import RESTATED_NOTE
+from spinx_backend.documents.text import fold
+from spinx_contracts.common import Period, VerificationStatus
+from spinx_contracts.documents import DocumentMeta
+from spinx_contracts.financials import (
     AuditStatus,
     FinancialFact,
     FinancialStatement,
     ReportScope,
 )
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
-from spinx_backend.contracts.report import Report
-from spinx_backend.documents.assemble import RESTATED_NOTE
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
+from spinx_contracts.report import Report
 
-SCHEMA_VERSION = 1
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents (
@@ -123,6 +128,28 @@ def database_path(data_dir: Path) -> Path:
     return data_dir / "db" / "spinx.sqlite"
 
 
+def fts_text(heading: str | None, text: str) -> str:
+    """What the keyword index stores for a chunk: heading and body, folded (no diacritics)."""
+    return fold(f"{heading or ''} {text}")
+
+
+def _rebuild_chunks_fts(conn: sqlite3.Connection) -> None:
+    """v2: re-ingesting a document used to leave its old keyword-index rows behind (its chunks
+    were already gone by cascade when the index was cleaned), so search could return duplicates.
+    Rebuild the index from the chunks."""
+    rows = conn.execute("SELECT id, heading, text FROM chunks").fetchall()
+    conn.execute("DELETE FROM chunks_fts")
+    conn.executemany(
+        "INSERT INTO chunks_fts (chunk_id, folded) VALUES (?, ?)",
+        [(r["id"], fts_text(r["heading"], r["text"])) for r in rows],
+    )
+
+
+#: Upgrade steps; step ``i`` (0-based) brings the database to version ``i + 2``.
+_MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (_rebuild_chunks_fts,)
+SCHEMA_VERSION = 1 + len(_MIGRATIONS)
+
+
 class Database:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,10 +160,25 @@ class Database:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(_SCHEMA)
-            self._conn.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
-                (str(SCHEMA_VERSION),),
-            )
+            self._migrate()
+
+    def _migrate(self) -> None:
+        # 0 = never set: a fresh file (just created as version 1 above) or one written before
+        # versions were recorded, which is version 1 too.
+        current = self.schema_version() or 1
+        # A newer build may have upgraded the file; its steps only add, so keep going as is.
+        for version in range(current + 1, SCHEMA_VERSION + 1):
+            with self._tx() as conn:
+                _MIGRATIONS[version - 2](conn)
+                conn.execute(f"PRAGMA user_version = {int(version)}")
+                conn.execute(
+                    "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)",
+                    (str(version),),
+                )
+
+    def schema_version(self) -> int:
+        with self._lock:
+            return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
 
     def close(self) -> None:
         with self._lock:
@@ -174,7 +216,7 @@ class Database:
     ) -> None:
         """Insert or replace a document and all of its facts (re-ingest replaces)."""
         with self._tx() as conn:
-            conn.execute("DELETE FROM documents WHERE id = ?", (meta.id,))
+            _delete_document_rows(conn, meta.id)
             conn.execute(
                 "INSERT INTO documents (id, ticker, period, audit_status, ingest_status, "
                 "uploaded_at, meta_json, warnings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -213,12 +255,7 @@ class Database:
 
     def delete_document(self, document_id: str) -> bool:
         with self._tx() as conn:
-            conn.execute(
-                "DELETE FROM chunks_fts WHERE chunk_id IN "
-                "(SELECT id FROM chunks WHERE document_id = ?)",
-                (document_id,),
-            )
-            return conn.execute("DELETE FROM documents WHERE id = ?", (document_id,)).rowcount > 0
+            return _delete_document_rows(conn, document_id)
 
     # ------------------------------------------------------------------ reports
 
@@ -285,8 +322,11 @@ class Database:
         if ticker:
             sql += " WHERE ticker = ?"
             params = (ticker,)
-        rows = self._query(sql + " ORDER BY period DESC, uploaded_at DESC", params)
-        return [DocumentMeta.model_validate_json(r["meta_json"]) for r in rows]
+        rows = self._query(sql, params)
+        docs = [DocumentMeta.model_validate_json(r["meta_json"]) for r in rows]
+        # newest reporting period first (chronologically: 9M after H1), then newest upload
+        docs.sort(key=lambda d: (period_order(d.period), d.uploaded_at), reverse=True)
+        return docs
 
     def document_facts(self, document_id: str) -> list[FinancialFact]:
         rows = self._query(
@@ -298,6 +338,10 @@ class Database:
     def fact_counts(self) -> dict[str, int]:
         rows = self._query("SELECT document_id, COUNT(*) AS n FROM facts GROUP BY document_id")
         return {str(r["document_id"]): int(r["n"]) for r in rows}
+
+    def fact_periods(self, ticker: str) -> list[str]:
+        rows = self._query("SELECT DISTINCT period FROM facts WHERE ticker = ?", (ticker,))
+        return [str(r["period"]) for r in rows]
 
     def tickers(self) -> list[str]:
         rows = self._query("SELECT DISTINCT ticker FROM facts ORDER BY ticker")
@@ -315,17 +359,17 @@ class Database:
             (ticker, scope.value),
         )
 
-        def rank(row: sqlite3.Row) -> tuple[int, int, int, int, str, str]:
+        def rank(row: sqlite3.Row) -> tuple[int, int, int, int, int, str]:
             return (
                 _STATUS_RANK[VerificationStatus(row["status"])],
                 -int(row["restated"]),
                 0 if row["fact_period"] in own_periods(row["doc_period"]) else 1,
                 _AUDIT_RANK.get(AuditStatus(row["audit_status"]), 2),
-                _neg(row["doc_period"] or ""),
+                -period_order(row["doc_period"]),
                 _neg(row["uploaded_at"]),
             )
 
-        best: dict[tuple[str, str], tuple[tuple[int, int, int, int, str, str], str]] = {}
+        best: dict[tuple[str, str], tuple[tuple[int, int, int, int, int, str], str]] = {}
         for row in rows:
             fact = json.loads(row["fact_json"])
             key = (fact["line_item"]["canonical_code"], fact["period"])
@@ -392,6 +436,27 @@ class Database:
             CompanyProfile.model_validate_json(rows[0]["profile_json"]),
             dt.datetime.fromisoformat(rows[0]["fetched_at"]),
         )
+
+
+def _delete_document_rows(conn: sqlite3.Connection, document_id: str) -> bool:
+    """Delete a document with everything derived from it. Facts, chunks and vectors go by
+    cascade; the keyword index is a virtual table without foreign keys, so it is cleaned first."""
+    conn.execute(
+        "DELETE FROM chunks_fts WHERE chunk_id IN (SELECT id FROM chunks WHERE document_id = ?)",
+        (document_id,),
+    )
+    return conn.execute("DELETE FROM documents WHERE id = ?", (document_id,)).rowcount > 0
+
+
+def period_order(period: str | None) -> int:
+    """Chronological rank of a reporting period's end (later = larger); unknown sorts first."""
+    if not period:
+        return -1
+    try:
+        year, month = Period.parse(period).end_order
+    except ValueError:
+        return -1
+    return year * 100 + month
 
 
 def own_periods(doc_period: str | None) -> set[str]:

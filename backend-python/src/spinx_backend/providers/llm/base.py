@@ -121,6 +121,7 @@ class TurnCompleted:
 
     stop_reason: str
     assistant_message: ChatMessage
+    model: str | None = None  # the model that actually answered (differs after a fallback)
 
 
 LLMEvent = TextDelta | ThinkingSummary | ToolUseRequested | UsageReport | TurnCompleted

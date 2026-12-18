@@ -7,9 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.common import ErrorCode, Ticker
-from spinx_backend.contracts.report import Report, ReportSummary
 from spinx_backend.errors import ApiError
+from spinx_contracts.common import ErrorCode, Ticker
+from spinx_contracts.report import Report, ReportSummary
 
 router = APIRouter(prefix="/v1/reports", tags=["reports"])
 

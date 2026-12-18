@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 from decimal import Decimal
 from pathlib import Path
 
-from spinx_backend.contracts.common import ApiSource, DocumentSource, Exchange, VerificationStatus
-from spinx_backend.contracts.documents import DocumentMeta, IngestStatus
-from spinx_backend.contracts.financials import (
+from spinx_backend.documents.assemble import RESTATED_NOTE
+from spinx_backend.documents.ingest import ingest_pages
+from spinx_backend.rag.chunking import Chunk
+from spinx_backend.rag.store import ChunkStore
+from spinx_backend.storage.db import SCHEMA_VERSION, Database, database_path
+from spinx_contracts.common import ApiSource, DocumentSource, Exchange, VerificationStatus
+from spinx_contracts.documents import DocumentMeta, IngestStatus
+from spinx_contracts.financials import (
     AccountingRegime,
     AuditStatus,
     FinancialFact,
@@ -18,10 +24,7 @@ from spinx_backend.contracts.financials import (
     StatementType,
     Unit,
 )
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
-from spinx_backend.documents.assemble import RESTATED_NOTE
-from spinx_backend.documents.ingest import ingest_pages
-from spinx_backend.storage.db import Database, database_path
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from tests.synthetic_report import enterprise_report
 
 NOW = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
@@ -166,3 +169,83 @@ def test_market_cache(tmp_path: Path) -> None:
     db.save_profile(profile, NOW)
     assert db.profile("ABC") == (profile, NOW)
     assert db.profile("XYZ") is None
+
+
+def test_later_reporting_period_wins_chronologically(tmp_path: Path) -> None:
+    """Tier 5 compares period ends, not strings ("2025Q1" > "2025H1" as text)."""
+    db = Database(tmp_path / "x.sqlite")
+    q1, h1, nine = "d4" * 32, "e5" * 32, "f6" * 32
+    # 2024FY appears only as a comparative column in each of them (same status and audit)
+    db.save_document(_meta(q1, "2025Q1", AuditStatus.UNAUDITED), [_statement(q1, "2024FY", 1)])
+    db.save_document(_meta(h1, "2025H1", AuditStatus.UNAUDITED), [_statement(h1, "2024FY", 2)])
+    assert _best(db, "2024FY") == 2  # H1 (ends 30/06) is newer than Q1 (ends 31/03)
+    db.save_document(_meta(nine, "20259M", AuditStatus.UNAUDITED), [_statement(nine, "2024FY", 3)])
+    assert _best(db, "2024FY") == 3  # 9M (ends 30/09) is newer than H1
+    assert [d.period for d in db.list_documents("ABC")] == ["20259M", "2025H1", "2025Q1"]
+    db.close()
+
+
+def _index(db: Database, document_id: str) -> None:
+    ChunkStore(db).replace_chunks(
+        document_id,
+        "ABC",
+        [Chunk(seq=0, page=1, printed_page=None, heading=None, text="doanh thu")],
+    )
+
+
+def _fts_rows(db: Database) -> int:
+    return int(db.query("SELECT COUNT(*) AS n FROM chunks_fts")[0]["n"])
+
+
+def test_reingest_leaves_no_stale_keyword_index_rows(tmp_path: Path) -> None:
+    db = Database(tmp_path / "x.sqlite")
+    doc = "a7" * 32
+    for _ in range(2):  # ingest, then re-ingest the same file
+        db.save_document(_meta(doc, "2025FY", AuditStatus.AUDITED), [_statement(doc, "2025FY", 1)])
+        _index(db, doc)
+    assert _fts_rows(db) == 1
+    assert len(ChunkStore(db).keyword_ranking("doanh thu", None, None)) == 1
+    db.delete_document(doc)
+    assert _fts_rows(db) == 0
+    db.close()
+
+
+def test_old_database_is_upgraded_in_place(tmp_path: Path) -> None:
+    path = tmp_path / "old.sqlite"
+    db = Database(path)
+    doc = "b8" * 32
+    db.save_document(_meta(doc, "2025FY", AuditStatus.AUDITED), [_statement(doc, "2025FY", 7)])
+    _index(db, doc)
+    db.close()
+    # what a build before versioning left behind: version unset, stale duplicate index rows
+    raw = sqlite3.connect(path)
+    raw.execute(
+        "INSERT INTO chunks_fts (chunk_id, folded) VALUES (?, 'cu')", (f"{doc[:16]}-00000",)
+    )
+    raw.execute("INSERT INTO chunks_fts (chunk_id, folded) VALUES ('gone-00001', 'mat')")
+    raw.execute("PRAGMA user_version = 0")
+    raw.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'")
+    raw.commit()
+    raw.close()
+
+    db = Database(path)
+    assert db.schema_version() == SCHEMA_VERSION
+    assert db.query("SELECT value FROM meta WHERE key = 'schema_version'")[0]["value"] == str(
+        SCHEMA_VERSION
+    )
+    assert _fts_rows(db) == 1  # rebuilt from the chunks
+    assert _best(db, "2025FY") == 7  # data untouched
+    assert db.get_document(doc) is not None
+    db.close()
+
+
+def test_database_from_a_newer_build_still_opens(tmp_path: Path) -> None:
+    path = tmp_path / "new.sqlite"
+    Database(path).close()
+    raw = sqlite3.connect(path)
+    raw.execute("PRAGMA user_version = 99")
+    raw.commit()
+    raw.close()
+    db = Database(path)
+    assert db.schema_version() == 99  # never downgraded
+    db.close()

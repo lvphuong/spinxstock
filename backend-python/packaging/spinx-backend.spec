@@ -47,7 +47,7 @@ excludes = [
 
 a = Analysis(  # noqa: F821
     [str(SPEC_DIR / "sidecar_entry.py")],
-    pathex=[str(BACKEND / "src")],
+    pathex=[str(BACKEND / "src"), str(BACKEND.parent / "packages" / "spinx-contracts" / "src")],
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=excludes,

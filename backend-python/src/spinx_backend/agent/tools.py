@@ -24,8 +24,12 @@ from spinx_backend.agent.calc import CalcError, evaluate
 from spinx_backend.agent.citations import CitationRegistry
 from spinx_backend.agent.numbers import Kind, Quantity, format_quantity, to_quantity
 from spinx_backend.analytics.engine import period_order
-from spinx_backend.contracts.analytics import MetricCategory
-from spinx_backend.contracts.common import (
+from spinx_backend.documents.text import fold
+from spinx_backend.providers.llm.base import ToolSpec
+from spinx_backend.providers.market.base import MarketDataError
+from spinx_backend.services.analytics import metrics_for
+from spinx_contracts.analytics import MetricCategory
+from spinx_contracts.common import (
     ComputedSource,
     DocumentSource,
     PeriodId,
@@ -33,11 +37,7 @@ from spinx_backend.contracts.common import (
     Ticker,
     VerificationStatus,
 )
-from spinx_backend.contracts.financials import ReportScope, StatementType
-from spinx_backend.documents.text import fold
-from spinx_backend.providers.llm.base import ToolSpec
-from spinx_backend.providers.market.base import MarketDataError
-from spinx_backend.services.analytics import metrics_for
+from spinx_contracts.financials import ReportScope, StatementType
 
 if TYPE_CHECKING:
     from spinx_backend.runtime import Runtime

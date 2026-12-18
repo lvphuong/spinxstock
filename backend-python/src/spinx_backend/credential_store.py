@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import sys
 
-from spinx_backend.contracts.system import ProviderSecrets, SecretAccount
+from spinx_contracts.system import ProviderSecrets, SecretAccount
 
 SERVICE = "com.spinxstock.app"
 

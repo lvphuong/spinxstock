@@ -100,6 +100,29 @@ async def test_agent_writes_a_grounded_report(
     assert "không phải khuyến nghị" in report["risks_disclaimer"]["markdown"]
     kinds = {c["source"]["kind"] for c in report["citations"]}
     assert kinds == {"document", "computed"}
+    # each citation keeps what the model was shown and what the check compared, so a reader on
+    # another machine can re-check the report without this run's in-memory registry
+    for citation in report["citations"]:
+        assert citation["label"]
+        assert citation["display"]
+        assert citation["quantities"]
+    fact_citation = next(c for c in report["citations"] if c["source"]["kind"] == "document")
+    assert fact_citation["fact_ids"]
+    assert {"value": "1500000000", "kind": "money"} in fact_citation["quantities"]
+    # run metadata
+    assert report["question"] == "Sức khỏe tài chính ABC?"
+    assert report["answered_models"] == [report["model"]]
+    assert report["effort"] == runtime.settings.llm.effort
+    assert report["usage"] == completed["usage"]
+    last_bar = runtime.database().latest_prices("ABC", 1)[0]  # cached by get_metrics (valuation)
+    assert report["data_as_of"] == {
+        "last_price_date": last_bar.date.isoformat(),
+        "latest_period": "2025FY",
+    }
+    assert report["scope_document_ids"] == []
+    assert report["embedding_model_id"]  # the fake embedding provider's model_id
+    assert report["app_version"]
+    assert report["author"] is None
 
     listing = (await client.get("/v1/reports", params={"ticker": "ABC"})).json()
     assert [r["id"] for r in listing] == [report_id]

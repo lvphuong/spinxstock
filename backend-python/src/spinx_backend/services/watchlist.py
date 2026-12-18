@@ -15,13 +15,13 @@ from typing import TYPE_CHECKING
 import structlog
 
 from spinx_backend.analytics.engine import compute_metrics, period_order
-from spinx_backend.contracts.analytics import Metric
-from spinx_backend.contracts.financials import FinancialFact, ReportScope
-from spinx_backend.contracts.market import PriceBarEOD
-from spinx_backend.contracts.report import ReportSummary
-from spinx_backend.contracts.watchlist import LastClose, WatchlistItem
 from spinx_backend.providers.market.base import MarketDataError
 from spinx_backend.services.analytics import PRICE_LOOKBACK
+from spinx_contracts.analytics import Metric
+from spinx_contracts.financials import FinancialFact, ReportScope
+from spinx_contracts.market import PriceBarEOD
+from spinx_contracts.report import ReportSummary
+from spinx_contracts.watchlist import LastClose, WatchlistItem
 
 if TYPE_CHECKING:
     from spinx_backend.runtime import Runtime

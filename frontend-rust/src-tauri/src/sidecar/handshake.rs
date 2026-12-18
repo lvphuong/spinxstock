@@ -7,7 +7,7 @@ use crate::error::SidecarError;
 pub const READY_PREFIX: &str = "SPINX_READY ";
 
 /// Protocol major version spoken by this build. Must match `PROTOCOL_VERSION` in
-/// `backend-python/src/spinx_backend/contracts/system.py` (checked by a unit test).
+/// `packages/spinx-contracts/src/spinx_contracts/system.py` (checked by a unit test).
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Returns `Ok(None)` for ordinary output lines, the parsed handshake for the ready line, or an

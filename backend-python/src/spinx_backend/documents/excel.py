@@ -23,9 +23,9 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from spinx_backend.contracts.documents import PageQuality
 from spinx_backend.documents.classify import match_title
 from spinx_backend.documents.layout import PageText, RowRef, TextBox, TextSource, group_rows
+from spinx_contracts.documents import PageQuality
 
 EXCEL_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 EXCEL_SUFFIXES = (".xlsx", ".xlsm")

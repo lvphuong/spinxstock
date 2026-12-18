@@ -26,8 +26,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import product
 
-from spinx_backend.contracts.common import VerificationStatus
 from spinx_backend.documents.taxonomy import Rule, Term
+from spinx_contracts.common import VerificationStatus
 
 MAX_FLEX_TERMS = 6
 

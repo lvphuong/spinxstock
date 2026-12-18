@@ -23,7 +23,6 @@ import re
 import statistics
 from dataclasses import dataclass, field, replace
 
-from spinx_backend.contracts.financials import ReportScope, StatementType
 from spinx_backend.documents.classify import TitleMatch, match_title
 from spinx_backend.documents.layout import (
     PageText,
@@ -43,6 +42,7 @@ from spinx_backend.documents.numbers import (
     parse_table_amount,
 )
 from spinx_backend.documents.text import fold
+from spinx_contracts.financials import ReportScope, StatementType
 
 CODE_RE = re.compile(r"^\d{2,3}[a-z]?$")
 _NOTE_ONE = r"(?:[IVX]{1,4}\.)?\d{1,2}(?:\.\d{1,2})?(?:\s?\([a-z0-9]{1,3}\))?[a-z]?"

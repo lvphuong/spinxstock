@@ -69,7 +69,11 @@ một danh sách hộp chữ có toạ độ:
      2. số trình bày lại thắng số công bố ban đầu;
      3. tài liệu của chính kỳ đó thắng cột so sánh ở tài liệu khác;
      4. đã kiểm toán, rồi soát xét, thắng chưa kiểm toán;
-     5. tài liệu mới hơn thắng.
+     5. tài liệu mới hơn thắng: kỳ báo cáo kết thúc muộn hơn (9 tháng thắng bán niên; báo cáo
+        năm ngang báo cáo quý 4), rồi tới lần nạp muộn hơn. Trước S1 bước này so kỳ theo chuỗi
+        nên `2025Q4` thắng `2025FY` và `2025H1` thắng `20259M`.
+   - Mỗi tài liệu ghi `extractor_version` (hằng `EXTRACTOR_VERSION`); tăng hằng này mỗi khi
+     kết quả bóc tách đổi ([ADR 0011](0011-team-server.md)).
 
 **Bộ tính chỉ số** (`analytics/engine.py`) chỉ dùng fact `verified`/`unverified`. Chỉ số nào có
 đầu vào `unverified` thì cũng là `unverified`. Thiếu đầu vào thì chỉ số là `missing` kèm lý do.

@@ -238,4 +238,8 @@ class AnthropicProvider:
         for part in message.parts:
             if isinstance(part, ToolUsePart):
                 yield ToolUseRequested(part.call_id, part.name, part.arguments)
-        yield TurnCompleted(stop_reason=final.stop_reason or "end_turn", assistant_message=message)
+        yield TurnCompleted(
+            stop_reason=final.stop_reason or "end_turn",
+            assistant_message=message,
+            model=final.model,
+        )

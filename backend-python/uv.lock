@@ -1166,6 +1166,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymupdf" },
     { name = "rapidocr" },
+    { name = "spinx-contracts" },
     { name = "structlog" },
     { name = "tomli-w" },
     { name = "uvicorn" },
@@ -1198,6 +1199,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pymupdf", specifier = ">=2.2" },
     { name = "rapidocr", specifier = ">=3.10.1" },
+    { name = "spinx-contracts", editable = "../packages/spinx-contracts" },
     { name = "structlog", specifier = ">=24.4" },
     { name = "tomli-w", specifier = ">=1.2" },
     { name = "uvicorn", specifier = ">=0.32" },
@@ -1214,6 +1216,17 @@ dev = [
     { name = "types-openpyxl", specifier = ">=3.1.5.20261204" },
 ]
 package = [{ name = "pyinstaller", specifier = ">=6.22.3" }]
+
+[[package]]
+name = "spinx-contracts"
+version = "0.1.0"
+source = { editable = "../packages/spinx-contracts" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.9" }]
 
 [[package]]
 name = "starlette"

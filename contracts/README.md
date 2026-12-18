@@ -1,7 +1,9 @@
 # contracts/ — hợp đồng dữ liệu (file sinh tự động)
 
-**Không sửa tay các file trong `schema/`.** Nguồn duy nhất là model Pydantic trong
-`backend-python/src/spinx_backend/contracts/`.
+**Không sửa tay các file trong `schema/`.** Nguồn duy nhất là model Pydantic trong package
+`spinx_contracts` (`packages/spinx-contracts/src/spinx_contracts/`), dùng chung cho sidecar và máy
+chủ nhóm. Riêng hợp đồng màn hình Cài đặt nằm ở `backend-python/src/spinx_backend/contracts/settings.py`
+vì nhúng model cấu hình của sidecar.
 
 | File | Sinh bởi | Dùng ở |
 |---|---|---|
@@ -19,13 +21,12 @@ cd frontend-rust/src-tauri; cargo build   # Rust nhận schema mới lúc biên 
 
 ## Model nào được xuất
 
-- Đầu vào (chế độ validation): `BootstrapMessage`, `RunRequest`.
-- Đầu ra (chế độ serialization): `ErrorBody`, `Handshake`, `Health`, `SidecarStatus`, `RunCreated`,
-  `RunStatus`, `TaskEvent`, `StreamEventMessage`, `StreamErrorMessage`, `FinancialFact`,
-  `FinancialStatement`, `DocumentMeta`, `PriceBarEOD`, `CompanyProfile`, `ValuationSnapshot`, `Report`
-  (và mọi kiểu chúng tham chiếu).
+Danh sách nằm ở `INPUT_MODELS` (Python nhận, schema chế độ validation) và `OUTPUT_MODELS` (Python
+hoặc Rust tạo ra, chế độ serialization) trong `backend-python/src/spinx_backend/contracts/__init__.py`,
+kèm mọi kiểu chúng tham chiếu. Thêm model mới vào đó.
 
-Thêm model mới vào `INPUT_MODELS` / `OUTPUT_MODELS` trong `contracts/__init__.py`.
+Thêm trường vào model đã có: dùng trường tuỳ chọn có giá trị mặc định, để dữ liệu lưu từ bản cũ
+(báo cáo, tài liệu trong SQLite) vẫn đọc được.
 
 ## Quy ước
 

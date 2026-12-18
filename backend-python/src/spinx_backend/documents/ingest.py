@@ -22,14 +22,7 @@ from pathlib import Path
 
 import structlog
 
-from spinx_backend.contracts.common import TICKER_PATTERN
-from spinx_backend.contracts.documents import (
-    DocumentMeta,
-    IngestStatus,
-    PageQuality,
-    PageQualitySummary,
-)
-from spinx_backend.contracts.financials import AccountingRegime, ReportScope, StatementType
+from spinx_backend.documents import EXTRACTOR_VERSION
 from spinx_backend.documents.assemble import AssemblyResult, DocumentContext, assemble
 from spinx_backend.documents.classify import (
     ReportPeriod,
@@ -48,6 +41,14 @@ from spinx_backend.documents.ocr import OcrEngine
 from spinx_backend.documents.pdf import PageCache, iter_pdf_pages, pdf_page_count
 from spinx_backend.documents.statements import PageTable, extract_page_table
 from spinx_backend.documents.text import fold
+from spinx_contracts.common import TICKER_PATTERN
+from spinx_contracts.documents import (
+    DocumentMeta,
+    IngestStatus,
+    PageQuality,
+    PageQualitySummary,
+)
+from spinx_contracts.financials import AccountingRegime, ReportScope, StatementType
 
 log = structlog.get_logger(__name__)
 
@@ -236,6 +237,7 @@ def ingest_pages(
         regime=regime,
         ingest_status=IngestStatus.NEEDS_REVIEW if needs_review else IngestStatus.DONE,
         page_quality=_quality_summary(scan.quality),
+        extractor_version=EXTRACTOR_VERSION,
         uploaded_at=dt.datetime.now(dt.UTC),
     )
     log.info(

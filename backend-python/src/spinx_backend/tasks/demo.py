@@ -10,7 +10,8 @@ import asyncio
 import time
 import uuid
 
-from spinx_backend.contracts.agent import (
+from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_contracts.agent import (
     MessageDeltaPayload,
     StepCompletedPayload,
     StepKind,
@@ -20,9 +21,8 @@ from spinx_backend.contracts.agent import (
     ToolCallPayload,
     ToolResultPayload,
 )
-from spinx_backend.contracts.common import ComputedSource
-from spinx_backend.contracts.report import DISCLAIMER_VI
-from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_contracts.common import ComputedSource
+from spinx_contracts.report import DISCLAIMER_VI
 
 DEMO_LABEL = "DEMO — không phải dữ liệu thật"
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, BackgroundTasks, status
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.agent import RunKind
-from spinx_backend.contracts.system import PROTOCOL_VERSION, Capabilities, Health, HealthStatus
+from spinx_contracts.agent import RunKind
+from spinx_contracts.system import PROTOCOL_VERSION, Capabilities, Health, HealthStatus
 
 router = APIRouter(prefix="/v1", tags=["system"])
 LLM_PROVIDERS = ("anthropic", "local")

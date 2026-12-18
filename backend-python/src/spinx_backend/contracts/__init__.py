@@ -1,6 +1,8 @@
-"""Wire contracts shared with the Rust core and the React UI.
+"""The sidecar's wire contracts with the Rust core and the React UI.
 
-These Pydantic models are the single source of truth: ``tools/export_schema.py`` turns them into
+The models live in the ``spinx_contracts`` package (``packages/spinx-contracts``), shared with the
+team server; only :mod:`spinx_backend.contracts.settings` stays here because it embeds the
+sidecar's own settings models. ``tools/export_schema.py`` turns the models listed below into
 ``contracts/schema/contracts.schema.json``, from which TypeScript and Rust types are generated.
 """
 
@@ -8,7 +10,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from spinx_backend.contracts.agent import (
+from spinx_backend.contracts.settings import EditableSettings, SettingsView
+from spinx_contracts.agent import (
     RunCreated,
     RunRequest,
     RunStatus,
@@ -16,32 +19,31 @@ from spinx_backend.contracts.agent import (
     StreamEventMessage,
     TaskEvent,
 )
-from spinx_backend.contracts.analytics import Metric, MetricSet
-from spinx_backend.contracts.common import ErrorBody
-from spinx_backend.contracts.documents import (
+from spinx_contracts.analytics import Metric, MetricSet
+from spinx_contracts.common import ErrorBody
+from spinx_contracts.documents import (
     DocumentDetail,
     DocumentIngestRequest,
     DocumentListItem,
     DocumentMeta,
 )
-from spinx_backend.contracts.financials import FinancialFact, FinancialStatement, FinancialsView
-from spinx_backend.contracts.market import (
+from spinx_contracts.financials import FinancialFact, FinancialStatement, FinancialsView
+from spinx_contracts.market import (
     CompanyProfile,
     ForeignTradingDay,
     MarketStatus,
     PriceBarEOD,
     ValuationSnapshot,
 )
-from spinx_backend.contracts.report import Report, ReportSummary
-from spinx_backend.contracts.settings import EditableSettings, SettingsView
-from spinx_backend.contracts.system import (
+from spinx_contracts.report import Report, ReportSummary
+from spinx_contracts.system import (
     BootstrapMessage,
     Handshake,
     Health,
     SecretStatus,
     SidecarStatus,
 )
-from spinx_backend.contracts.watchlist import WatchlistItem
+from spinx_contracts.watchlist import WatchlistItem
 
 #: Models whose JSON is *consumed* by Python (validation-mode schema: defaults are optional).
 INPUT_MODELS: tuple[type[BaseModel], ...] = (

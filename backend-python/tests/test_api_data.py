@@ -9,10 +9,10 @@ from typing import Any
 
 import httpx
 
-from spinx_backend.contracts.common import ApiSource, Exchange
-from spinx_backend.contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from spinx_backend.providers.market.base import MarketDataError
 from spinx_backend.runtime import Runtime
+from spinx_contracts.common import ApiSource, Exchange
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from tests.test_api import parse_sse
 from tests.test_doc_excel import _workbook
 

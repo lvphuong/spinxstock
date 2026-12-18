@@ -8,10 +8,10 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, Response, status
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.common import ErrorCode, Ticker
-from spinx_backend.contracts.watchlist import WatchlistItem
 from spinx_backend.errors import ApiError
 from spinx_backend.services.watchlist import build_item, watchlist_items
+from spinx_contracts.common import ErrorCode, Ticker
+from spinx_contracts.watchlist import WatchlistItem
 
 router = APIRouter(prefix="/v1/watchlist", tags=["watchlist"])
 MAX_TICKERS = 60

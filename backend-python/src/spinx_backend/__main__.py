@@ -13,10 +13,10 @@ from pathlib import Path
 import structlog
 
 from spinx_backend.bootstrap import BootstrapError, read_bootstrap_line, serve
-from spinx_backend.contracts.common import LogLevel
-from spinx_backend.contracts.system import PROTOCOL_VERSION, BootstrapMessage, ProviderSecrets
 from spinx_backend.credential_store import load_stored_secrets
 from spinx_backend.logging_setup import configure_logging
+from spinx_contracts.common import LogLevel
+from spinx_contracts.system import PROTOCOL_VERSION, BootstrapMessage, ProviderSecrets
 
 BOOTSTRAP_TIMEOUT_S = 15.0
 

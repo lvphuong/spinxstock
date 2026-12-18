@@ -8,10 +8,10 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from spinx_backend.api.deps import RuntimeDep
-from spinx_backend.contracts.analytics import MetricSet
-from spinx_backend.contracts.common import Ticker
-from spinx_backend.contracts.financials import ReportScope
 from spinx_backend.services.analytics import metrics_for
+from spinx_contracts.analytics import MetricSet
+from spinx_contracts.common import Ticker
+from spinx_contracts.financials import ReportScope
 
 router = APIRouter(prefix="/v1/analytics", tags=["analytics"])
 

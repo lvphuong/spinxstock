@@ -1,0 +1,21 @@
+# PostgreSQL + pgvector for the server tests. Data lives in memory and is gone when stopped.
+#
+#   docker compose -f server/deploy/docker-compose.test.yml up -d --wait
+#   $env:SPINX_SERVER_TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/postgres"
+#   cd server; uv run pytest
+#   docker compose -f server/deploy/docker-compose.test.yml down
+name: spinx-server-test
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

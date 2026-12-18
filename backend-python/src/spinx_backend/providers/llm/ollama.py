@@ -196,4 +196,8 @@ class OllamaProvider:
         parts: list[TextPart | ToolUsePart] = [TextPart("".join(text))] if text else []
         parts.extend(calls)
         log.info("ollama_turn", model=request.model, stop_reason=stop, tools=len(calls))
-        yield TurnCompleted(stop_reason=stop, assistant_message=ChatMessage(Role.ASSISTANT, parts))
+        yield TurnCompleted(
+            stop_reason=stop,
+            assistant_message=ChatMessage(Role.ASSISTANT, parts),
+            model=request.model,
+        )

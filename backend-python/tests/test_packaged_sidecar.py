@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import pytest
 
-from spinx_backend.contracts.system import READY_PREFIX, Handshake
+from spinx_contracts.system import READY_PREFIX, Handshake
 from tests.test_sidecar_process import TOKEN, sidecar_command
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"

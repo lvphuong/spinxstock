@@ -12,8 +12,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from spinx_backend.agent.numbers import Quantity, find_numbers
-from spinx_backend.contracts.common import SourceRef
-from spinx_backend.contracts.report import Citation
+from spinx_contracts.common import SourceRef
+from spinx_contracts.report import Citation, CitedQuantity
 
 CITE_MARK = re.compile(r"\[\^(c\d+)\]")
 
@@ -80,8 +80,22 @@ class CitationRegistry:
         return self._entries.values()
 
     def citations(self, used: Iterable[str]) -> list[Citation]:
+        """The cited entries as saved in the report: source plus what the model was shown and
+        what the grounding check compared, so a reader can re-check without this registry."""
         ids = sorted({i for i in used if i in self._entries}, key=lambda i: int(i[1:]))
-        return [Citation(id=i, source=self._entries[i].source) for i in ids]
+        return [_citation(self._entries[i]) for i in ids]
+
+
+def _citation(entry: CitedValue) -> Citation:
+    quantities = dict.fromkeys((q.value, q.kind) for q in entry.quantities)
+    return Citation(
+        id=entry.id,
+        source=entry.source,
+        label=entry.label,
+        display=entry.display,
+        quantities=[CitedQuantity(value=value, kind=kind) for value, kind in quantities],
+        fact_ids=list(entry.fact_ids),
+    )
 
 
 def cited_ids(markdown: str) -> list[str]:

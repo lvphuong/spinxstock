@@ -12,7 +12,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
-from spinx_backend.contracts.common import (
+from spinx_contracts.common import (
     ContractModel,
     DecimalStr,
     PeriodId,
@@ -20,7 +20,7 @@ from spinx_backend.contracts.common import (
     Ticker,
     VerificationStatus,
 )
-from spinx_backend.contracts.financials import Unit
+from spinx_contracts.financials import Unit
 
 
 class MetricCategory(StrEnum):

@@ -9,8 +9,11 @@ Viết tay ba lần sẽ lệch nhau; sai lệch ở số liệu tài chính là
 
 ## Quyết định
 
-- Model **Pydantic v2** trong `backend-python/src/spinx_backend/contracts/` là nguồn duy nhất
-  (`extra="forbid"`, union phân biệt theo `type`/`kind`).
+- Model **Pydantic v2** trong package `spinx_contracts` (`packages/spinx-contracts/`) là nguồn duy
+  nhất (`extra="forbid"`, union phân biệt theo `type`/`kind`). Package chỉ phụ thuộc Pydantic, dùng
+  chung cho sidecar và máy chủ nhóm ([ADR 0011](0011-team-server.md)). Riêng hợp đồng màn hình
+  Cài đặt (`spinx_backend/contracts/settings.py`) ở lại sidecar vì nhúng model cấu hình của nó;
+  danh sách model được xuất nằm ở `spinx_backend/contracts/__init__.py`.
 - `tools/export_schema.py` sinh `contracts/schema/contracts.schema.json` (draft-07, ổn định, có sắp xếp)
   và `openapi.json`. Model đầu vào xuất ở chế độ validation, model đầu ra ở chế độ serialization.
 - TypeScript: `json-schema-to-typescript` → `frontend-rust/src/ipc/generated/contracts.ts`.
