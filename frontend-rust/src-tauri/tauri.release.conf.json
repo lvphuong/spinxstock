@@ -12,6 +12,10 @@
         "installerIcon": "icons/icon.ico",
         "startMenuFolder": "spinxstock"
       }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "15.0"
     }
   }
 }

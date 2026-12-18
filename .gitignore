@@ -39,3 +39,6 @@ Thumbs.db
 
 # Public sample statements + their OCR page cache (see README, "Kiểm tra")
 /samples/
+
+# --- Release output (scripts/release.sh, scripts/release.ps1) ---
+/dist/

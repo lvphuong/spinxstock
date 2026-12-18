@@ -1,4 +1,5 @@
-//! Provider API keys in Windows Credential Manager (never stored in config files).
+//! Provider API keys in Windows Credential Manager or the macOS Keychain (never stored in config
+//! files).
 //!
 //! The settings screen writes them through [`store`] / [`remove`]; the webview only ever sees
 //! [`status`] flags, never a value. A developer can also provide them through environment

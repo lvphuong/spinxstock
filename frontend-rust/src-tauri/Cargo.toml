@@ -1,6 +1,6 @@
 [package]
 name = "spinxstock"
-version = "0.1.0"
+version = "0.2.0"
 description = "spinxstock: phÃ¢n tÃ­ch cÆ¡ báº£n cá»• phiáº¿u Viá»‡t Nam (Tauri core)"
 edition = "2024"
 rust-version = "1.92"
@@ -34,7 +34,8 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt", "jso
 chrono = { version = "0.4.46", features = ["serde"] }
 typify = "0.10.1"
 rand = "0.10.5"
-keyring = { version = "3.6.3", features = ["windows-native"] }
+# Each feature only applies on its own OS: Credential Manager on Windows, Keychain on macOS.
+keyring = { version = "3.6.3", features = ["windows-native", "apple-native"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "query"] }
 regress = "0.12.0"
 tauri-plugin-dialog = "2.8.4"

@@ -15,7 +15,7 @@ thử tổng thể. Lộ trình ở [`docs/architecture.md`](docs/architecture.m
 | `contracts/` | JSON Schema/OpenAPI sinh từ Pydantic: hợp đồng chung cho Python, Rust, TS |
 | `server/` | Máy chủ nhóm tuỳ chọn (FastAPI + PostgreSQL); app chạy độc lập không cần nó. Xem [`server/README.md`](server/README.md) |
 | `docs/` | [Kiến trúc](docs/architecture.md), [giao thức IPC](docs/ipc-protocol.md), [ADR](docs/adr/) |
-| `scripts/` | `gen-contracts.ps1`: sinh lại hợp đồng · `build-release.ps1`: build bản phát hành + bộ cài |
+| `scripts/` | `gen-contracts.ps1`: sinh lại hợp đồng · `build-release.ps1`/`.sh`: build bản phát hành + bộ cài (Windows/macOS) · `release.ps1`/`.sh`: build và tải lên `spinxstock-releases` |
 
 ## Yêu cầu
 
@@ -96,6 +96,47 @@ Script lần lượt:
 Bộ cài nằm ở `frontend-rust/src-tauri/target/release/bundle/`. Bộ cài NSIS cài cho người dùng hiện tại,
 không cần quyền admin. Bản build chưa ký số, nên Windows SmartScreen sẽ cảnh báo ở lần chạy đầu. Chi tiết
 ở [ADR 0010](docs/adr/0010-packaging-and-e2e.md).
+
+Trên macOS, `./scripts/build-release.sh` làm các bước tương tự và cho ra `spinxstock.app` (ký ad-hoc) cùng
+`bundle/dmg/spinxstock_<phiên bản>_aarch64.dmg`. Bản build theo kiến trúc của máy build: sidecar
+PyInstaller không gộp được thành bản universal. Cần Xcode Command Line Tools, uv, Node, pnpm và Rust.
+App chạy trên macOS 15 trở lên, vì wheel OpenCV mang theo dylib build cho macOS 15. Script sẽ dừng nếu
+thư viện nào trong app đòi macOS cao hơn `minimumSystemVersion` trong `tauri.release.conf.json`.
+
+## Phát hành
+
+Bản phát hành nằm ở repo riêng `lvphuong/spinxstock-releases`. Mỗi nền tảng build trên máy của nó rồi
+tải lên cùng một bản phát hành `vX.Y.Z`:
+
+```sh
+./scripts/release.sh 0.2.0 --notes notes.md          # trên Mac: thêm spinxstock_0.2.0_aarch64.dmg
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release.ps1 0.2.0 -Notes notes.md   # trên Windows: thêm spinxstock_0.2.0_x64-setup.exe
+```
+
+Mỗi script:
+
+1. từ chối nếu đã phát hành một bản mới hơn;
+2. đặt phiên bản ở cả bốn chỗ bằng `scripts/version.py`, rồi cập nhật `uv.lock`, `Cargo.lock` và
+   `contracts/schema/openapi.json` (tệp này ghi phiên bản của sidecar);
+3. chạy test Python, Rust và giao diện (bỏ qua bằng `--skip-tests` / `-SkipTests`);
+4. gọi `build-release.sh` / `build-release.ps1`;
+5. tạo bản phát hành nếu chưa có, tải bộ cài lên và cập nhật `SHA256SUMS.txt`, giữ dòng của nền tảng kia.
+
+Bên chạy trước tạo bản phát hành. `--notes` chỉ cần truyền một lần; truyền lại thì ghi đè nội dung
+cũ. `--dry-run` / `-DryRun` build và ghi kết quả vào `dist/release/vX.Y.Z/` mà không tải lên. Script
+không tự commit: sau khi phát hành, commit thay đổi phiên bản. Trên Windows chạy script từ PowerShell,
+không chạy từ Git Bash.
+
+Bản macOS chỉ ký ad-hoc, chưa notarize. Gatekeeper chặn lần mở đầu tiên. Người dùng mở được theo
+một trong hai cách:
+
+- vào **System Settings › Privacy & Security** và bấm **Open Anyway**;
+- hoặc chạy `xattr -dr com.apple.quarantine /Applications/spinxstock.app`.
+
+Nên ghi hướng dẫn này vào ghi chú phát hành.
 
 ## Kiểm thử tổng thể (E2E)
 
