@@ -1,6 +1,6 @@
 [package]
 name = "spinxstock"
-version = "0.2.0"
+version = "0.3.0"
 description = "spinxstock: phÃ¢n tÃ­ch cÆ¡ báº£n cá»• phiáº¿u Viá»‡t Nam (Tauri core)"
 edition = "2024"
 rust-version = "1.92"

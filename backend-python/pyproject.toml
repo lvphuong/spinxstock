@@ -1,6 +1,6 @@
 [project]
 name = "spinx-backend"
-version = "0.2.0"
+version = "0.3.0"
 description = "spinxstock Python sidecar: dữ liệu thị trường, bóc tách BCTC, tính toán và AI agent"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
