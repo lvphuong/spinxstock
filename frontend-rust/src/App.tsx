@@ -10,6 +10,7 @@ import { useJobs } from "./features/documents/jobs";
 import { SettingsView } from "./features/settings/SettingsView";
 import { isBackendUsable, useSidecarStore } from "./features/system/sidecarStore";
 import { SidecarBadge } from "./features/system/SidecarBadge";
+import { TeamBadge } from "./features/team/TeamBadge";
 import { WatchlistView } from "./features/watchlist/WatchlistView";
 import { inTauri } from "./ipc/commands";
 import { useCitation, useNav, type Screen } from "./state/nav";
@@ -84,7 +85,10 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <h1>{title}</h1>
-          <SidecarBadge />
+          <div className="topbar__status">
+            <TeamBadge />
+            <SidecarBadge />
+          </div>
         </header>
         <main className="content">
           {screen === "watchlist" && <WatchlistView />}

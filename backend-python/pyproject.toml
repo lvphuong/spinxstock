@@ -24,6 +24,7 @@ dependencies = [
 
 [tool.uv.sources]
 spinx-contracts = { path = "../packages/spinx-contracts", editable = true }
+spinx-server = { path = "../server", editable = true }
 
 [project.scripts]
 spinx-backend = "spinx_backend.__main__:main"
@@ -37,6 +38,7 @@ dev = [
     "mypy>=1.13",
     "pandas-stubs>=3.1.2.261202",
     "types-openpyxl>=3.1.5.20261204",
+    "spinx-server",  # tests run the team server in-process (ASGI); never bundled
 ]
 package = [
     "pyinstaller>=6.22.3",

@@ -132,7 +132,8 @@ impl BackendClient {
         serde_json::from_slice(&bytes).map_err(|e| BackendError::InvalidResponse(e.to_string()))
     }
 
-    /// A rendered document page (PNG bytes) for the citation viewer.
+    /// A rendered document page (PNG bytes) for the citation viewer. The long timeout covers a
+    /// team document whose original is downloaded first.
     pub async fn document_page(
         &self,
         document_id: &str,
@@ -145,7 +146,7 @@ impl BackendClient {
                 &format!("/v1/documents/{}/pages/{page}", encode_segment(document_id)),
             )
             .query(&[("dpi", dpi)])
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(API_TIMEOUT)
             .send()
             .await?;
         Ok(ensure_success(response).await?.bytes().await?)

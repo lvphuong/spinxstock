@@ -7,6 +7,7 @@ import { api, keys, useBackendReady, useSettings } from "../../ipc/api";
 import { deleteSecret, inTauri, secretStatus, setSecret } from "../../ipc/commands";
 import type { EditableSettings, SecretAccount, SecretStatus, SettingsView as SettingsData } from "../../ipc/generated/contracts";
 import { useSidecarStore } from "../system/sidecarStore";
+import { TeamCard } from "../team/TeamCard";
 
 const SECRET_INFO: Record<SecretAccount, { label: string; hint: ReactNode }> = {
   anthropic_api_key: {
@@ -346,6 +347,7 @@ export function SettingsView() {
   return (
     <section className="panel">
       <SecretsCard />
+      <TeamCard />
       {!ready || settings.isPending ? (
         <Loading label="Đang chờ backend…" />
       ) : settings.error ? (

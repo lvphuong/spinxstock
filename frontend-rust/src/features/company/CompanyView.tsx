@@ -9,6 +9,7 @@ import { formatDateTime } from "../../lib/format";
 import { useNav, type CompanyTab } from "../../state/nav";
 import { DocumentsTable } from "../documents/DocumentsView";
 import { REGIME_LABEL } from "../documents/labels";
+import { useTickerSync } from "../team/useTickerSync";
 import { TICKER_RE } from "../watchlist/WatchlistView";
 import { MetricsTab } from "./MetricsTab";
 import { Overview } from "./Overview";
@@ -49,6 +50,21 @@ function TickerPicker() {
       </button>
     </form>
   );
+}
+
+/** One line under the company name while a team sync runs or after it brought something in. */
+function TeamSyncNote({ ticker }: { ticker: string }) {
+  const sync = useTickerSync(ticker);
+  if (sync.isFetching) return <div className="muted">Đang kiểm tra dữ liệu nhóm…</div>;
+  const result = sync.data;
+  if (!result) return null;
+  const parts = [
+    result.imported > 0 && `chép về ${result.imported} tài liệu`,
+    result.updated > 0 && `cập nhật số liệu ${result.updated} tài liệu`,
+  ].filter(Boolean);
+  if (parts.length > 0) return <div className="muted">Dữ liệu nhóm: {parts.join(", ")}.</div>;
+  if (result.message && result.state !== "online") return <div className="warn-text">{result.message}</div>;
+  return null;
 }
 
 function ReportsTab({ ticker }: { ticker: string }) {
@@ -130,6 +146,7 @@ export function CompanyView() {
               {[exchange, profile.data?.industry, profile.data && REGIME_LABEL[profile.data.regime]].filter(Boolean).join(" · ") ||
                 (market.data?.configured ? "" : "Hồ sơ cần API key DNSE")}
             </div>
+            <TeamSyncNote ticker={ticker} />
           </div>
         </div>
         <div className="company-head__actions">

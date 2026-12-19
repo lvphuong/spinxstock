@@ -32,7 +32,7 @@ from typing import Any
 from spinx_backend.documents.assemble import RESTATED_NOTE
 from spinx_backend.documents.text import fold
 from spinx_contracts.common import Period, VerificationStatus
-from spinx_contracts.documents import DocumentMeta
+from spinx_contracts.documents import DocumentMeta, DocumentOrigin
 from spinx_contracts.financials import (
     AuditStatus,
     FinancialFact,
@@ -145,8 +145,49 @@ def _rebuild_chunks_fts(conn: sqlite3.Connection) -> None:
     )
 
 
+def _team_tables(conn: sqlite3.Connection) -> None:
+    """v3: the optional team server (ADR 0011). Where a document or report came from, the queue
+    of uploads and when each ticker was last checked. Unused while the app runs on its own.
+    Safe to repeat (a file whose recorded version was reset already has these)."""
+    columns = {
+        "origin": "TEXT NOT NULL DEFAULT 'local'",
+        "contributed_by": "TEXT",
+        "remote_synced_at": "TEXT",
+    }
+    for table in ("documents", "reports"):
+        present = {str(r["name"]) for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name not in present:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS team_outbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_url TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            object_id TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            next_attempt_at TEXT NOT NULL,
+            last_error TEXT,
+            UNIQUE (server_url, kind, object_id)
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS team_sync_state (
+            server_url TEXT NOT NULL,
+            ticker TEXT NOT NULL,
+            checked_at TEXT NOT NULL,
+            PRIMARY KEY (server_url, ticker)
+        )"""
+    )
+
+
 #: Upgrade steps; step ``i`` (0-based) brings the database to version ``i + 2``.
-_MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (_rebuild_chunks_fts,)
+_MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
+    _rebuild_chunks_fts,
+    _team_tables,
+)
 SCHEMA_VERSION = 1 + len(_MIGRATIONS)
 
 
@@ -215,11 +256,26 @@ class Database:
         warnings: list[str] | None = None,
     ) -> None:
         """Insert or replace a document and all of its facts (re-ingest replaces)."""
+        self.save_document_facts(meta, [f for s in statements for f in s.facts], warnings)
+
+    def save_document_facts(
+        self,
+        meta: DocumentMeta,
+        facts: Iterable[FinancialFact],
+        warnings: list[str] | None = None,
+        *,
+        origin: DocumentOrigin = DocumentOrigin.LOCAL,
+        contributed_by: str | None = None,
+        synced_at: dt.datetime | None = None,
+    ) -> None:
+        """Insert or replace a document and its facts. Replacing drops what was derived from the
+        old row too (chunks, vectors), as a re-ingest rebuilds them."""
         with self._tx() as conn:
             _delete_document_rows(conn, meta.id)
             conn.execute(
                 "INSERT INTO documents (id, ticker, period, audit_status, ingest_status, "
-                "uploaded_at, meta_json, warnings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "uploaded_at, meta_json, warnings_json, origin, contributed_by, "
+                "remote_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     meta.id,
                     meta.ticker,
@@ -229,29 +285,56 @@ class Database:
                     meta.uploaded_at.isoformat(),
                     meta.model_dump_json(),
                     json.dumps(warnings or [], ensure_ascii=False),
+                    origin.value,
+                    contributed_by,
+                    synced_at.isoformat() if synced_at else None,
                 ),
             )
-            conn.executemany(
-                "INSERT OR REPLACE INTO facts (id, document_id, ticker, period, statement_type, "
-                "scope, canonical_code, status, restated, fact_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    (
-                        fact.id,
-                        meta.id,
-                        fact.ticker,
-                        fact.period,
-                        fact.statement_type.value,
-                        fact.scope.value,
-                        fact.line_item.canonical_code,
-                        fact.status.value,
-                        int(RESTATED_NOTE in fact.validation_notes),
-                        fact.model_dump_json(),
-                    )
-                    for statement in statements
-                    for fact in statement.facts
-                ],
+            _insert_facts(conn, meta.id, facts)
+
+    def replace_facts(
+        self,
+        meta: DocumentMeta,
+        facts: Iterable[FinancialFact],
+        warnings: list[str],
+        *,
+        synced_at: dt.datetime,
+    ) -> bool:
+        """Swap a stored document's facts for a newer fact set from the team server, keeping its
+        origin, chunks and vectors. False when the document is not stored."""
+        with self._tx() as conn:
+            updated = conn.execute(
+                "UPDATE documents SET ticker = ?, period = ?, audit_status = ?, meta_json = ?, "
+                "warnings_json = ?, remote_synced_at = ? WHERE id = ?",
+                (
+                    meta.ticker,
+                    meta.period,
+                    meta.audit_status.value,
+                    meta.model_dump_json(),
+                    json.dumps(warnings, ensure_ascii=False),
+                    synced_at.isoformat(),
+                    meta.id,
+                ),
+            ).rowcount
+            if not updated:
+                return False
+            conn.execute("DELETE FROM facts WHERE document_id = ?", (meta.id,))
+            _insert_facts(conn, meta.id, facts)
+            return True
+
+    def document_origins(self) -> dict[str, tuple[DocumentOrigin, str | None]]:
+        """``document_id → (origin, contributed_by)`` for every stored document."""
+        rows = self._query("SELECT id, origin, contributed_by FROM documents")
+        return {str(r["id"]): (DocumentOrigin(r["origin"]), r["contributed_by"]) for r in rows}
+
+    def document_ids(self, origin: DocumentOrigin | None = None) -> list[str]:
+        if origin is None:
+            rows = self._query("SELECT id FROM documents ORDER BY uploaded_at")
+        else:
+            rows = self._query(
+                "SELECT id FROM documents WHERE origin = ? ORDER BY uploaded_at", (origin.value,)
             )
+        return [str(r["id"]) for r in rows]
 
     def delete_document(self, document_id: str) -> bool:
         with self._tx() as conn:
@@ -436,6 +519,31 @@ class Database:
             CompanyProfile.model_validate_json(rows[0]["profile_json"]),
             dt.datetime.fromisoformat(rows[0]["fetched_at"]),
         )
+
+
+def _insert_facts(
+    conn: sqlite3.Connection, document_id: str, facts: Iterable[FinancialFact]
+) -> None:
+    conn.executemany(
+        "INSERT OR REPLACE INTO facts (id, document_id, ticker, period, statement_type, "
+        "scope, canonical_code, status, restated, fact_json) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                fact.id,
+                document_id,
+                fact.ticker,
+                fact.period,
+                fact.statement_type.value,
+                fact.scope.value,
+                fact.line_item.canonical_code,
+                fact.status.value,
+                int(RESTATED_NOTE in fact.validation_notes),
+                fact.model_dump_json(),
+            )
+            for fact in facts
+        ],
+    )
 
 
 def _delete_document_rows(conn: sqlite3.Connection, document_id: str) -> bool:

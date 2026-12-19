@@ -41,6 +41,7 @@ fn spawn_sidecar(data_dir: &std::path::Path) -> SidecarHandle {
             embedding_api_key: None,
             dnse_api_key: None,
             dnse_api_secret: None,
+            team_server_token: None,
         },
     );
     config.health_interval = Duration::from_millis(500);

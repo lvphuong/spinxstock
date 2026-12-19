@@ -462,17 +462,36 @@
     "DocumentDetail": {
       "additionalProperties": false,
       "properties": {
+        "contributed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "facts": {
           "items": {
             "$ref": "#/definitions/FinancialFact"
           },
           "type": "array"
         },
+        "has_original": {
+          "default": true,
+          "type": "boolean"
+        },
         "index": {
           "$ref": "#/definitions/DocumentIndexStatus"
         },
         "meta": {
           "$ref": "#/definitions/DocumentMeta"
+        },
+        "origin": {
+          "$ref": "#/definitions/DocumentOrigin",
+          "default": "local"
         },
         "warnings": {
           "items": {
@@ -484,6 +503,9 @@
       "required": [
         "meta",
         "index",
+        "origin",
+        "contributed_by",
+        "has_original",
         "warnings",
         "facts"
       ],
@@ -563,21 +585,45 @@
     "DocumentListItem": {
       "additionalProperties": false,
       "properties": {
+        "contributed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Người tải tài liệu lên máy chủ nhóm (khi origin = team)."
+        },
         "fact_count": {
           "minimum": 0,
           "type": "integer"
+        },
+        "has_original": {
+          "default": true,
+          "description": "Máy này có file gốc (cần để xem trang và tạo lại chỉ mục).",
+          "type": "boolean"
         },
         "index": {
           "$ref": "#/definitions/DocumentIndexStatus"
         },
         "meta": {
           "$ref": "#/definitions/DocumentMeta"
+        },
+        "origin": {
+          "$ref": "#/definitions/DocumentOrigin",
+          "default": "local"
         }
       },
       "required": [
         "meta",
         "index",
-        "fact_count"
+        "fact_count",
+        "origin",
+        "contributed_by",
+        "has_original"
       ],
       "title": "DocumentListItem",
       "type": "object"
@@ -717,6 +763,14 @@
       ],
       "title": "DocumentMeta",
       "type": "object"
+    },
+    "DocumentOrigin": {
+      "enum": [
+        "local",
+        "team"
+      ],
+      "title": "DocumentOrigin",
+      "type": "string"
     },
     "DocumentSource": {
       "additionalProperties": false,
@@ -2093,6 +2147,18 @@
             }
           ],
           "default": null
+        },
+        "team_server_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Device token của máy chủ nhóm (Credential Manager, tài khoản team_server_token). Không phải API key: chỉ đăng nhập/đăng xuất ghi nó, màn hình API key không hiện."
         }
       },
       "title": "ProviderSecrets",
@@ -2969,7 +3035,8 @@
         "planning",
         "tool",
         "answer",
-        "validation"
+        "validation",
+        "sync"
       ],
       "title": "StepKind",
       "type": "string"
@@ -3128,6 +3195,265 @@
         "payload"
       ],
       "title": "TaskEvent",
+      "type": "object"
+    },
+    "TeamLoginRequest": {
+      "additionalProperties": false,
+      "description": "Rust → sidecar ``POST /v1/team/login`` (not reachable from the webview).",
+      "properties": {
+        "password": {
+          "format": "password",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string",
+          "writeOnly": true
+        },
+        "server_url": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_url",
+        "username",
+        "password"
+      ],
+      "title": "TeamLoginRequest",
+      "type": "object"
+    },
+    "TeamLoginResult": {
+      "additionalProperties": false,
+      "description": "Sidecar → Rust only: Rust stores ``token`` and passes ``status`` on to the webview.",
+      "properties": {
+        "status": {
+          "$ref": "#/definitions/TeamStatus"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token",
+        "status"
+      ],
+      "title": "TeamLoginResult",
+      "type": "object"
+    },
+    "TeamPreferences": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_documents": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "upload_documents"
+      ],
+      "title": "TeamPreferences",
+      "type": "object"
+    },
+    "TeamQueued": {
+      "additionalProperties": false,
+      "properties": {
+        "queued": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "queued"
+      ],
+      "title": "TeamQueued",
+      "type": "object"
+    },
+    "TeamRole": {
+      "enum": [
+        "admin",
+        "member",
+        "reader"
+      ],
+      "title": "TeamRole",
+      "type": "string"
+    },
+    "TeamState": {
+      "enum": [
+        "off",
+        "online",
+        "offline",
+        "expired",
+        "incompatible"
+      ],
+      "title": "TeamState",
+      "type": "string"
+    },
+    "TeamStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outbox_failed": {
+          "default": 0,
+          "description": "Mục máy chủ từ chối, cần xem lại.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outbox_pending": {
+          "default": 0,
+          "description": "Mục đang chờ tải lên.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "server_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "server_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "$ref": "#/definitions/TeamState"
+        },
+        "upload_documents": {
+          "description": "Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp.",
+          "type": "boolean"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TeamUser"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "state",
+        "server_url",
+        "server_name",
+        "user",
+        "upload_documents",
+        "outbox_pending",
+        "outbox_failed",
+        "last_error"
+      ],
+      "title": "TeamStatus",
+      "type": "object"
+    },
+    "TeamSyncResult": {
+      "additionalProperties": false,
+      "description": "``POST /v1/team/sync/{ticker}``: what one check against the server brought in.",
+      "properties": {
+        "imported": {
+          "default": 0,
+          "description": "Tài liệu mới chép về máy.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "skipped": {
+          "default": false,
+          "description": "Vừa kiểm tra gần đây, chưa hỏi lại.",
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/definitions/TeamState"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        },
+        "updated": {
+          "default": 0,
+          "description": "Tài liệu được thay số liệu mới hơn.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ticker",
+        "state",
+        "imported",
+        "updated",
+        "skipped",
+        "message"
+      ],
+      "title": "TeamSyncResult",
+      "type": "object"
+    },
+    "TeamUser": {
+      "properties": {
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/definitions/TeamRole"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "display_name",
+        "role"
+      ],
+      "title": "TeamUser",
       "type": "object"
     },
     "ThinkingSummaryPayload": {

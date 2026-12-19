@@ -40,10 +40,12 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Never echo what was sent: the body may hold a password (team server sign-in).
+        errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
         body = ErrorBody(
             code=ErrorCode.VALIDATION_ERROR,
             message="Dữ liệu gửi lên không hợp lệ",
-            detail=str(exc.errors()),
+            detail=str(errors),
         )
         return _json(422, body)
 

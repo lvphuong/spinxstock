@@ -75,6 +75,11 @@ class DocumentMeta(ContractModel):
     error: ErrorBody | None = None
 
 
+class DocumentOrigin(StrEnum):
+    LOCAL = "local"  # ingested on this machine
+    TEAM = "team"  # copied from the team server (facts and chunks; the file may follow later)
+
+
 class DocumentIngestRequest(ContractModel):
     """Ingest a local file (the Rust core passes the path the user picked)."""
 
@@ -101,10 +106,20 @@ class DocumentListItem(ContractModel):
     meta: DocumentMeta
     index: DocumentIndexStatus
     fact_count: int = Field(ge=0)
+    origin: DocumentOrigin = DocumentOrigin.LOCAL
+    contributed_by: str | None = Field(
+        default=None, description="Người tải tài liệu lên máy chủ nhóm (khi origin = team)."
+    )
+    has_original: bool = Field(
+        default=True, description="Máy này có file gốc (cần để xem trang và tạo lại chỉ mục)."
+    )
 
 
 class DocumentDetail(ContractModel):
     meta: DocumentMeta
     index: DocumentIndexStatus
+    origin: DocumentOrigin = DocumentOrigin.LOCAL
+    contributed_by: str | None = None
+    has_original: bool = True
     warnings: list[str] = Field(default_factory=list)
     facts: list[FinancialFact] = Field(default_factory=list)

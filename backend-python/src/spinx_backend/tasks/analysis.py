@@ -8,6 +8,7 @@ Every tool call is logged with its arguments, duration and outcome.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import time
 import uuid
@@ -44,6 +45,7 @@ from spinx_backend.providers.llm.base import (
 )
 from spinx_backend.storage.db import Database
 from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_backend.team.sync import ensure_ticker
 from spinx_contracts.agent import (
     ArtifactCreatedPayload,
     ArtifactKind,
@@ -73,6 +75,7 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 MAX_REPAIRS = 1
+TEAM_SYNC_TIMEOUT_S = 10.0
 
 
 def _ms(start: float) -> int:
@@ -257,9 +260,45 @@ class AnalysisRunner:
         log.info("agent_grounding", task_id=ctx.task_id, summary=summary, passed=ok)
         return sections, check
 
+    async def _team_sync(self, ctx: TaskContext, ticker: str | None) -> None:
+        """Signed in to a team server: copy the ticker's data first, for at most
+        TEAM_SYNC_TIMEOUT_S. Whatever happens, the run goes on with the local data."""
+        team = self._runtime.team()
+        if team is None or ticker is None:
+            return
+        step_id = self._step_id()
+        started = time.monotonic()
+        await ctx.emit(
+            StepStartedPayload(
+                step_id=step_id, step_kind=StepKind.SYNC, title="Đồng bộ dữ liệu nhóm"
+            )
+        )
+        ok = False
+        try:
+            result = await asyncio.wait_for(ensure_ticker(team, ticker), TEAM_SYNC_TIMEOUT_S)
+        except TimeoutError:
+            summary = "Máy chủ nhóm trả lời chậm; dùng dữ liệu trên máy."
+        else:
+            ok = result.message is None
+            if result.message:
+                summary = f"{result.message} Dùng dữ liệu trên máy."
+            elif result.skipped:
+                summary = "Vừa đồng bộ gần đây."
+            else:
+                summary = f"{result.imported} tài liệu mới, {result.updated} tài liệu cập nhật"
+        await ctx.emit(ThinkingSummaryPayload(step_id=step_id, text=summary))
+        await ctx.emit(
+            StepCompletedPayload(
+                step_id=step_id,
+                outcome=StepOutcome.OK if ok else StepOutcome.ERROR,
+                duration_ms=_ms(started),
+            )
+        )
+
     async def run(self, ctx: TaskContext) -> RunOutcome:
         request = ctx.request
         ticker = request.ticker
+        await self._team_sync(ctx, ticker)
         registry = CitationRegistry()
         tools = enabled_tools(self._runtime)
         tctx = ToolContext(

@@ -14,13 +14,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from spinx_contracts.team import PROTOCOL_HEADER, TEAM_PROTOCOL
 from spinx_server import __version__
-from spinx_server.api import auth, meta
+from spinx_server.api import auth, documents, meta
+from spinx_server.blobstore import LocalFsBlobStore
 from spinx_server.config import ServerSettings
 from spinx_server.db import make_engine
 from spinx_server.deps import EngineDep
 from spinx_server.errors import install_error_handlers
+from spinx_server.limits import BodyLimit
 from spinx_server.log import configure_logging
 from spinx_server.migrate import current_revision, head_revision
+from spinx_server.proxy import ForwardedFor
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -100,14 +103,18 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.hash_slots = asyncio.Semaphore(settings.password_hash_concurrency)
+    app.state.blobs = LocalFsBlobStore(settings.blob_dir)
     install_error_handlers(app)
+    app.add_middleware(BodyLimit, settings=settings)
     app.add_middleware(ApiHeaders)
+    app.add_middleware(ForwardedFor, enabled=settings.trust_proxy)  # outermost
     app.include_router(meta.router, prefix="/api/v1")
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(documents.router, prefix="/api/v1")
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz(engine: EngineDep) -> dict[str, str]:
-        """For the container health check; Caddy does not expose it."""
+        """For the container health check; the nginx template does not publish it."""
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "ok"}

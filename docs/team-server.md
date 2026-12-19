@@ -39,8 +39,8 @@ Phạm vi: một nhóm nhỏ nội bộ dùng chung một máy chủ để:
 ```
  Desktop A (Tauri)                         VPS (Docker Compose)
  ┌────────────────┐ HTTPS + Bearer token  ┌─────────────────────────────────────┐
- │ Rust: cất token│                       │ Caddy :443 (Let's Encrypt, giới hạn │
- │  (Credential   │                       │   body, HSTS, header bảo mật)       │
+ │ Rust: cất token│                       │ nginx của VPS :443 (certbot, giới   │
+ │  (Credential   │                       │   hạn body, HSTS) → 127.0.0.1:8740  │
  │   Manager)     │                       │ api: FastAPI spinx_server (uvicorn) │
  │ Python sidecar ──── httpx ───────────▶ │ worker: job nền (nhúng vector, kiểm │
  │  team/ client  │                       │   tra toàn vẹn) — hàng đợi Postgres │
@@ -57,6 +57,12 @@ Phạm vi: một nhóm nhỏ nội bộ dùng chung một máy chủ để:
   - `reqwest` của Rust build không có TLS, chỉ phục vụ loopback;
   - CSP của webview chặn mọi kết nối ra ngoài.
 - Rust chỉ cất token vào Credential Manager. Rust vẫn là bên duy nhất ghi khoá (ADR 0005).
+- **Triển khai giống spinxbook** (người dùng quyết định ngày 2026-12-19, thay cho Caddy):
+  - Docker chỉ mở API ở `127.0.0.1:${SPINX_SERVER_PORT}` (mặc định 8740);
+  - nginx cài sẵn trên VPS lo TLS (certbot) và chuyển request vào cổng đó, theo mẫu
+    `server/deploy/nginx-spinx-server.conf`;
+  - nginx gửi `X-Forwarded-For $remote_addr`. Máy chủ chỉ tin header này khi
+    `SPINX_SERVER_TRUST_PROXY=true` và chỉ lấy phần tử cuối, nên client không giả IP được.
 
 ## 3. Luồng nghiệp vụ
 
@@ -239,12 +245,13 @@ Quản lý người dùng chỉ làm qua CLI trên VPS, không có trang admin t
 ## 6. Bảo mật (VPS mở Internet)
 
 - **Mạng:**
-  - chỉ Caddy mở cổng 80/443;
-  - Postgres, api và worker nằm trong mạng nội bộ Docker;
+  - ra Internet chỉ có nginx của VPS (80/443);
+  - api chỉ mở cổng ở `127.0.0.1`; Postgres nằm trong mạng nội bộ Docker, không có đường ra vào;
   - tường lửa ufw chỉ mở 22/80/443;
   - SSH chỉ dùng khoá;
   - bật cập nhật bảo mật tự động.
-- **HTTPS:** TLS tự động (Let's Encrypt), HSTS. Tắt `/docs` và `/openapi.json` ở production.
+- **HTTPS:** chứng chỉ Let's Encrypt qua certbot, HSTS. Tắt `/docs` và `/openapi.json`; mẫu nginx
+  chỉ chuyển `/api/`.
 - **Đăng nhập:**
   - mật khẩu băm Argon2id;
   - giới hạn số lần sai theo username và theo IP (ví dụ 5 lần / 15 phút), có trễ tăng dần;
@@ -252,7 +259,8 @@ Quản lý người dùng chỉ làm qua CLI trên VPS, không có trang admin t
   - token lưu dạng hash, hết hạn trượt 90 ngày, thu hồi được;
   - không tự đăng ký tài khoản.
 - **Upload:**
-  - Caddy giới hạn body: 300 MB cho route file, 5 MB cho route khác;
+  - giới hạn body ở cả nginx lẫn app: 300 MB cho file gốc, 64 MB cho dữ liệu một tài liệu
+    (fact set, chunk, vector, trang OCR), 5 MB cho route khác;
   - kiểm magic bytes, không bao giờ mở file ra phân tích hay chạy;
   - trả file với `Content-Disposition: attachment` và `X-Content-Type-Options: nosniff`.
 - **DB:**
@@ -320,9 +328,8 @@ trường `SPINX_*` không trùng với pydantic-settings.
       `scope_document_ids`, `embedding_model_id`;
     - nguồn gốc: `app_version`, `author` (máy chủ điền khi chia sẻ).
   - `Citation` thêm `label`, `display`, `quantities`, `fact_ids`, để người nhận xem và kiểm lại được.
-- Còn lại cho S3 trở đi:
-  - Module mới `team.py`: `TeamStatus`, `TeamServerInfo`, payload tải lên/tải về, `SearchRequest` /
-    `SearchHit`.
+- S3 thêm module `spinx_contracts/team.py`: `TeamStatus`, `TeamServerInfo`, payload tải lên/tải về,
+  `chunk_set_digest`. `SearchRequest` / `SearchHit` để S6.
 
 ### Rust (`src-tauri/src/`)
 
@@ -342,6 +349,56 @@ trường `SPINX_*` không trùng với pydantic-settings.
   gốc".
 - **Phân tích:** nút "Chia sẻ lên nhóm", tab "Báo cáo nhóm", nhãn tác giả trên báo cáo nhóm.
 
+### Đã làm ở S3, và chỗ khác thiết kế ở trên
+
+- **Package `team/`** chia khác bản thiết kế:
+
+  | File | Việc |
+  |---|---|
+  | `client.py` | `TeamClient` (httpx, header giao thức, bộ ngắt mạch 2 lỗi → nghỉ 60 s). Lỗi tách thành `TeamUnavailableError`, `TeamAuthError`, `TeamIncompatibleError`, `TeamRejectedError` để caller xử lý đúng từng loại |
+  | `service.py` | `TeamService`: phiên, trạng thái, worker outbox; hàm `login` / `logout` |
+  | `store.py` | bảng `team_outbox`, `team_sync_state` |
+  | `sync.py` | `ensure_ticker`, tải file gốc |
+  | `uploads.py` | outbox: tải tài liệu, fact set, chỉ mục, trang OCR lên |
+
+  `Runtime.team()` trả `TeamService | None`. `None` khi chưa đăng nhập: không request, không task
+  nền, không ghi bảng nhóm (`tests/test_team.py` giữ bất biến này).
+- **Route cho webview ở S3:**
+  - `GET /v1/team/status`, `PUT /v1/team/preferences`;
+  - `POST /v1/team/sync/{ticker}`;
+  - `POST /v1/team/outbox/backfill` (xếp tài liệu đã có vào hàng đợi), `POST /v1/team/outbox/retry`;
+  - `POST /v1/team/documents/{id}/fetch`.
+
+  Báo cáo để S5.
+- **`[team]` không nằm trong `EDITABLE_SECTIONS`.** Đăng nhập/đăng xuất đặt `enabled` và
+  `server_url`; `/v1/team/preferences` đổi `upload_documents`. `upload_market` và
+  `auto_share_reports` chưa có, thêm cùng S4/S5.
+- **File gốc chỉ tải khi cần**, không tải nền ngay sau đồng bộ. Hai đường:
+  - nút "tải về" ở màn Tài liệu;
+  - tự tải khi mở trang trích dẫn của tài liệu nhóm. Lệnh `document_page` của Rust vì thế chờ
+    tới 120 s.
+- **Chunk chép về không tự tạo vector.** Có vector máy chủ cùng model embedding thì dùng luôn. Không
+  có thì tìm theo từ khoá, cho tới khi người dùng bấm "Tạo lại chỉ mục" (cần file gốc).
+- **Vector chỉ được nhận khi khớp bộ chunk:** client gửi `chunk_set_sha256` (`chunk_set_digest`),
+  máy chủ từ chối 409 nếu khác bộ đang lưu hoặc khác `chunker_version`.
+- **Fact set** của tài liệu nạp trước khi có `extractor_version` không được tải lên, vì máy khác
+  không so được phiên bản. File gốc, chỉ mục và trang OCR vẫn lên.
+- **Tài liệu nhóm không bao giờ được tải lên lại.** Fact set mới hơn trên máy chủ thay số liệu ở
+  local nhưng giữ chỉ mục.
+- **Phân tích:** step `sync` "Đồng bộ dữ liệu nhóm" chạy trước agent, tối đa 10 s. Lỗi thì ghi
+  trạng thái lỗi cho step đó rồi chạy tiếp bằng dữ liệu local.
+- **Rust:** token nằm ở tài khoản Credential Manager `team_server_token`. Tài khoản này không thuộc
+  `SecretAccount`, nên màn API key không bao giờ thấy nó. Với `SPINX_CREDENTIAL_STORE=off` token chỉ
+  sống trong RAM của phiên. Nếu lưu token thất bại, `team_login` thu hồi nó ngay trên máy chủ.
+- **UI:** cột Nguồn chỉ hiện khi đã đăng nhập hoặc có tài liệu nhóm, nên người dùng độc lập thấy
+  màn hình như cũ. Dưới tên doanh nghiệp có một dòng "Dữ liệu nhóm: chép về N tài liệu" khi đồng
+  bộ mang về gì đó.
+- **Đã thử bằng tay (2026-12-19):** máy chủ chạy local, hai sidecar, giao diện trình duyệt.
+  - Máy B mở mã ABC thì chép về tài liệu của máy A, có ngay chỉ số.
+  - Tải file gốc chạy được.
+  - Máy chủ tắt thì badge chuyển "Mất kết nối"; đăng xuất vẫn được.
+  - Đã đăng xuất thì không còn badge và cột Nguồn.
+
 ## 8. Cấu trúc repo và triển khai
 
 ```
@@ -349,20 +406,21 @@ packages/spinx-contracts/   package spinx_contracts (chuyển từ spinx_backend
 server/                     xem server/README.md
   pyproject.toml            spinx-server; phụ thuộc spinx-contracts (path)
   Dockerfile                build từ gốc repo
-  src/spinx_server/         app, config, db, deps, security, audit, migrate, (S3) blobstore
-    api/                    meta, auth; (S3–S6) documents, market, search, reports
+  src/spinx_server/         app, config, db, deps, security, audit, migrate, blobstore, limits, proxy
+    api/                    meta, auth, documents; (S4–S6) market, search, reports
     migrations/             Alembic, nằm trong package để image chạy được `spinx-admin migrate`
     admin_cli.py            migrate, check, create-user, set-password, set-role, disable/enable,
-                            unlock-user, list-users, list/revoke-token(s), stats; (S3) verify-blobs
+                            unlock-user, list-users, list/revoke-token(s), stats, verify-blobs
     (S6) jobs/worker.py
   tests/                    pytest với PostgreSQL thật (deploy/docker-compose.test.yml)
-  deploy/                   docker-compose.yml, Caddyfile, initdb/, .env.example, smoke_test.py;
+  deploy/                   docker-compose.yml, nginx-spinx-server.conf, initdb/, .env.example,
+                            smoke_test.py;
                             (S7) backup.sh
 ```
 
 - **Thư viện máy chủ:** fastapi, uvicorn, SQLAlchemy 2 async + asyncpg, alembic, pgvector,
   argon2-cffi, pydantic-settings, structlog.
-- **Image (chọn ở S2):** `pgvector/pgvector:0.8.7-pg18`, `caddy:2.11.9`, `python:3.13-slim`. Chưa
+- **Image (chọn ở S2):** `pgvector/pgvector:0.8.7-pg18`, `python:3.13-slim`. Chưa
   dùng PostgreSQL 19 và pgvector 1.0 vì cả hai mới ra; nâng cấp khi đã có vài bản vá.
 - **Ước lượng tài nguyên:** VPS 2 vCPU / 4 GB / 80 GB đủ cho nhóm nhỏ nếu không nhúng vector phía máy
   chủ.
@@ -377,8 +435,8 @@ Mỗi giai đoạn xong thì dừng chờ xác nhận. Không tự commit.
 |---|---|
 | S0 | Thiết kế: ADR 0011, tài liệu này, cập nhật lộ trình |
 | S1 | (**xong**) Chuẩn bị ở client, **không đổi hành vi**: khung migration SQLite; `extractor_version`; làm giàu `Report`/`Citation`; tách `spinx-contracts`; sửa hai lỗi sẵn có: (a) nạp lại tài liệu để sót dòng `chunks_fts`, (b) `best_facts` so `doc_period` theo chuỗi (`"2025Q4" > "2025FY"`) |
-| S2 | (**xong, chờ xác nhận**) Máy chủ khung: schema + Alembic, auth (Argon2id, device token, chống dò mật khẩu), `/meta`, admin CLI, Docker Compose + Caddy, test với Postgres thật |
-| S3 | Tài liệu / fact set / chunk / trang OCR qua API; client `team/` (session, client, sync, outbox); lệnh Rust login/logout; thẻ Cài đặt + badge |
+| S2 | (**xong**) Máy chủ khung: schema + Alembic, auth (Argon2id, device token, chống dò mật khẩu), `/meta`, admin CLI, Docker Compose (sau nginx của VPS từ S3), test với Postgres thật |
+| S3 | (**xong, chờ xác nhận**) Tài liệu / fact set / chunk / trang OCR qua API; client `team/` (client, service, sync, uploads); lệnh Rust login/logout; thẻ Cài đặt + badge + cột Nguồn |
 | S4 | Dữ liệu thị trường qua máy chủ (giá, khối ngoại, hồ sơ) + `market_conflicts` |
 | S5 | Chia sẻ báo cáo + tab "Báo cáo nhóm" + mở trích dẫn từ máy chủ |
 | S6 | `/search` hybrid trên máy chủ, tuỳ chọn tìm toàn kho cho agent, worker nhúng tuỳ chọn |

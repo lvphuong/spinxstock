@@ -507,6 +507,30 @@ textarea {
 .badge--failed .badge__dot {
   background: var(--danger);
 }
+.badge--button {
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.badge--button:hover {
+  background: var(--border);
+}
+.badge--stopped .badge__dot {
+  background: var(--muted);
+}
+.badge__count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 11px;
+}
+.topbar__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .sidecar__error {
   max-width: 360px;
   overflow: hidden;
@@ -1519,6 +1543,20 @@ sup .cite {
 }
 .secret__state--ok {
   color: var(--ok);
+}
+.team-login {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) minmax(140px, 1fr) auto;
+  align-items: end;
+  gap: 10px 12px;
+}
+.team-login__hint,
+.team-login .alert {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.source-team {
+  color: var(--accent);
 }
 .settings-actions {
   display: flex;

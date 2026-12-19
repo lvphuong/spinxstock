@@ -19,6 +19,13 @@ class ProviderSecrets(ContractModel):
     embedding_api_key: str | None = None
     dnse_api_key: str | None = None
     dnse_api_secret: str | None = None
+    team_server_token: str | None = Field(
+        default=None,
+        description=(
+            "Device token của máy chủ nhóm (Credential Manager, tài khoản team_server_token). "
+            "Không phải API key: chỉ đăng nhập/đăng xuất ghi nó, màn hình API key không hiện."
+        ),
+    )
 
 
 class SecretAccount(StrEnum):

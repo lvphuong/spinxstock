@@ -13,6 +13,11 @@ uv run mypy src                           # strict mode (cấu hình trong pypro
 uv run python -m spinx_backend.tools.export_schema   # sinh lại contracts/schema/*.json
 ```
 
+Nhóm dev cài cả `spinx-server` (thư mục `../server`, editable) để `tests/test_team_server.py` chạy
+máy chủ nhóm thật trong tiến trình. Gói này không bao giờ được đóng vào sidecar. Test đó cần
+Postgres thử và tự bỏ qua khi thiếu biến `SPINX_SERVER_TEST_DATABASE_URL` (cách bật: xem
+[`../server/README.md`](../server/README.md)).
+
 ## Chạy độc lập để debug (attach mode)
 
 ```powershell

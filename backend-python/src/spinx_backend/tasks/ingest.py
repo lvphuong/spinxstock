@@ -18,6 +18,7 @@ from spinx_backend.providers.embeddings.base import EmbeddingError
 from spinx_backend.rag.indexer import IndexCancelledError, embed_pending, index_document_text
 from spinx_backend.services.documents import ingest_file
 from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_backend.team.uploads import queue_document_upload
 from spinx_contracts.agent import ArtifactCreatedPayload, ArtifactKind, JobProgressPayload
 from spinx_contracts.common import ErrorCode
 from spinx_contracts.documents import DocumentMeta
@@ -99,6 +100,7 @@ class IngestRunner:
         notes: list[str] = []
         if self._runtime.settings.rag.index_full_text:
             notes = await index_document(self._runtime, ctx, meta, progress, cancel)
+        queue_document_upload(self._runtime, meta.id)  # no-op unless signed in to a team server
         counts = result.assembly.status_counts()
         summary = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
         await ctx.emit(
@@ -139,6 +141,7 @@ class IndexRunner:
             self._runtime, ctx, self._meta, progress, cancel, raise_errors=True
         )
         meta = self._meta
+        queue_document_upload(self._runtime, meta.id)
         await ctx.emit(
             ArtifactCreatedPayload(
                 artifact_id=meta.id,

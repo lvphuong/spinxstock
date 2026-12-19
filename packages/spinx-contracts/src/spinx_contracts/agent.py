@@ -81,6 +81,7 @@ class StepKind(StrEnum):
     TOOL = "tool"
     ANSWER = "answer"
     VALIDATION = "validation"
+    SYNC = "sync"  # copying the ticker's data from the team server (signed in only)
 
 
 class StepOutcome(StrEnum):

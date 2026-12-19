@@ -80,6 +80,35 @@ class ChunkStore:
                 [(r[0], fts_text(r[6], r[7])) for r in rows],
             )
 
+    def document_chunks(self, document_id: str) -> list[Chunk]:
+        rows = self._db.query(
+            "SELECT seq, page, printed_page, heading, text FROM chunks WHERE document_id = ? "
+            "ORDER BY seq",
+            (document_id,),
+        )
+        return [
+            Chunk(
+                seq=int(r["seq"]),
+                page=int(r["page"]),
+                printed_page=r["printed_page"],
+                heading=r["heading"],
+                text=str(r["text"]),
+            )
+            for r in rows
+        ]
+
+    def document_vectors(self, document_id: str) -> dict[str, list[tuple[int, bytes]]]:
+        """``model_id → [(seq, float32 bytes)]`` of one document, in ``seq`` order."""
+        rows = self._db.query(
+            "SELECT v.model_id, c.seq, v.vector FROM chunk_vectors v "
+            "JOIN chunks c ON c.id = v.chunk_id WHERE c.document_id = ? ORDER BY v.model_id, c.seq",
+            (document_id,),
+        )
+        out: dict[str, list[tuple[int, bytes]]] = {}
+        for r in rows:
+            out.setdefault(str(r["model_id"]), []).append((int(r["seq"]), bytes(r["vector"])))
+        return out
+
     def chunk_count(self, document_id: str) -> int:
         rows = self._db.query(
             "SELECT COUNT(*) AS n FROM chunks WHERE document_id = ?", (document_id,)

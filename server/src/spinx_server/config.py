@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,6 +21,11 @@ class ServerSettings(BaseSettings):
         default=True, description="Switch off to stop accepting and serving market data."
     )
     expose_docs: bool = Field(default=False, description="/docs and /openapi.json (dev only).")
+    trust_proxy: bool = Field(
+        default=False,
+        description="Take the client address from the last X-Forwarded-For entry (the API sits "
+        "behind the host's nginx and is reachable only on 127.0.0.1).",
+    )
 
     token_ttl_days: int = Field(default=90, ge=1, le=365)
     login_window_minutes: int = Field(default=15, ge=1)
@@ -34,6 +41,12 @@ class ServerSettings(BaseSettings):
 
     max_file_mb: int = Field(default=300, ge=1)
     max_body_mb: int = Field(default=5, ge=1)
+    max_bulk_mb: int = Field(
+        default=64, ge=1, description="Fact sets, chunks, vectors and OCR pages of one document."
+    )
+    blob_dir: Path = Field(
+        default=Path("/data/blobs"), description="Original files, as <blob_dir>/ab/<sha256>."
+    )
 
     log_level: str = "info"
     log_json: bool = True

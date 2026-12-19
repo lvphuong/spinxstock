@@ -20,6 +20,10 @@ import type {
   ReportSummary,
   RunCreated,
   SettingsView,
+  TeamPreferences,
+  TeamQueued,
+  TeamStatus,
+  TeamSyncResult,
   WatchlistItem,
 } from "./generated/contracts";
 
@@ -62,6 +66,16 @@ export const api = {
   settings: () => apiRequest<SettingsView>("GET", "/v1/settings"),
   saveSettings: (settings: EditableSettings) =>
     apiRequest<SettingsView>("PUT", "/v1/settings", { body: settings }),
+
+  // team server (ADR 0011); sign-in and sign-out are Rust commands, see ipc/commands.ts
+  teamStatus: () => apiRequest<TeamStatus>("GET", "/v1/team/status"),
+  teamPreferences: (preferences: TeamPreferences) =>
+    apiRequest<TeamStatus>("PUT", "/v1/team/preferences", { body: preferences }),
+  teamSync: (ticker: string, force = false) =>
+    apiRequest<TeamSyncResult>("POST", `/v1/team/sync/${ticker}`, { query: { force } }),
+  teamBackfill: () => apiRequest<TeamQueued>("POST", "/v1/team/outbox/backfill"),
+  teamRetry: () => apiRequest<TeamQueued>("POST", "/v1/team/outbox/retry"),
+  fetchOriginal: (id: string) => apiRequest<DocumentDetail>("POST", `/v1/team/documents/${id}/fetch`),
 };
 
 /** Query keys, so mutations can invalidate exactly what they change. */
@@ -82,6 +96,8 @@ export const keys = {
   report: (id: string) => ["report", id] as const,
   settings: ["settings"] as const,
   secrets: ["secrets"] as const,
+  teamStatus: ["team-status"] as const,
+  teamSync: (ticker: string) => ["team-sync", ticker] as const,
 };
 
 /** Queries run only while the backend answers. */
@@ -186,6 +202,24 @@ export function useReport(id: string | null) {
 export function useSettings() {
   const ready = useBackendReady();
   return useQuery({ queryKey: keys.settings, queryFn: api.settings, enabled: ready });
+}
+
+/** Team server session; state `off` when not signed in (nothing team-related is shown then). */
+export function useTeamStatus() {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.teamStatus,
+    queryFn: api.teamStatus,
+    enabled: ready,
+    // the upload queue drains in the background: poll only while signed in
+    refetchInterval: (query) => (query.state.data && query.state.data.state !== "off" ? 15_000 : false),
+  });
+}
+
+/** True while signed in to a team server (whether or not it answers right now). */
+export function useTeamSignedIn(): boolean {
+  const status = useTeamStatus();
+  return status.data !== undefined && status.data.state !== "off";
 }
 
 /** After an ingest/index task: everything derived from documents may have changed. */

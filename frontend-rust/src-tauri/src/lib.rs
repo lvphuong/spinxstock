@@ -37,6 +37,8 @@ pub fn run() {
             commands::secrets::secret_status,
             commands::secrets::set_secret,
             commands::secrets::delete_secret,
+            commands::team::team_login,
+            commands::team::team_logout,
             commands::files::pick_document_files,
         ])
         .build(tauri::generate_context!());

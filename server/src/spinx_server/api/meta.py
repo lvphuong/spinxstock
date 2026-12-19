@@ -19,5 +19,9 @@ async def meta(settings: SettingsDep) -> TeamServerInfo:
         protocol=TEAM_PROTOCOL,
         min_client_version=settings.min_client_version,
         features=TeamFeatures(share_market_data=settings.share_market_data),
-        limits=TeamLimits(max_file_mb=settings.max_file_mb, max_body_mb=settings.max_body_mb),
+        limits=TeamLimits(
+            max_file_mb=settings.max_file_mb,
+            max_body_mb=settings.max_body_mb,
+            max_bulk_mb=settings.max_bulk_mb,
+        ),
     )

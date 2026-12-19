@@ -16,6 +16,7 @@ import type {
   SidecarStatus,
   StreamErrorMessage,
   StreamEventMessage,
+  TeamStatus,
 } from "./generated/contracts";
 import * as web from "./web";
 
@@ -113,6 +114,19 @@ export function setSecret(account: SecretAccount, value: string): Promise<Secret
 
 export function deleteSecret(account: SecretAccount): Promise<SecretStatus[]> {
   return inTauri ? call<SecretStatus[]>("delete_secret", { account }) : web.desktopOnly();
+}
+
+/**
+ * Sign in to a team server. The password passes through the Rust core to the sidecar; the device
+ * token stays in the Rust core (Credential Manager) and only the session status comes back.
+ */
+export function teamLogin(serverUrl: string, username: string, password: string): Promise<TeamStatus> {
+  return inTauri ? call<TeamStatus>("team_login", { serverUrl, username, password }) : web.desktopOnly();
+}
+
+/** Sign out: the token is revoked on the server when it answers, and removed here in any case. */
+export function teamLogout(): Promise<TeamStatus> {
+  return inTauri ? call<TeamStatus>("team_logout") : web.desktopOnly();
 }
 
 /** Native picker for PDF/Excel files; absolute paths, empty when cancelled. */

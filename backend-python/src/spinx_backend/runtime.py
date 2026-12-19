@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import httpx
 from pydantic import SecretStr
 
 from spinx_backend import __version__
-from spinx_backend.config import AppSettings, load_settings
+from spinx_backend.config import AppSettings, TeamSettings, load_settings, save_settings_sections
 from spinx_backend.documents.ocr import OcrEngine, RapidOcrEngine
 from spinx_backend.providers.embeddings.base import EmbeddingProvider
 from spinx_backend.providers.factory import build_embeddings, build_llm
@@ -24,6 +26,7 @@ from spinx_backend.services.documents import DocumentStore
 from spinx_backend.services.market import MarketService
 from spinx_backend.storage.db import Database, database_path
 from spinx_backend.tasks.manager import TaskManager
+from spinx_backend.team.service import TeamService
 
 
 def _noop_shutdown(_reason: str) -> None:
@@ -45,8 +48,10 @@ class Runtime:
     market_provider: MarketDataProvider | None = None  # tests inject a fake
     llm_providers: dict[str, LLMProvider] = field(default_factory=dict)  # tests inject fakes
     embedding_provider: EmbeddingProvider | None = None
+    team_transport: httpx.AsyncBaseTransport | None = None  # tests route the team server here
     ingest_slots: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
     _db: Database | None = None
+    _team: TeamService | None = None
     _ocr: OcrEngine | None = None
     _retired: list[object] = field(default_factory=list)
 
@@ -112,10 +117,59 @@ class Runtime:
     def chunks(self) -> ChunkStore:
         return ChunkStore(self.database())
 
+    # ------------------------------------------------------------------ team server
+
+    def team(self) -> TeamService | None:
+        """The team server session, or ``None`` when not signed in: then nothing calls the
+        server, queues uploads or runs in the background for it (ADR 0011)."""
+        cfg = self.settings.team
+        token = self.secrets.team_server_token
+        if not cfg.enabled or not cfg.server_url or token is None:
+            return None
+        if self._team is None or self._team.server_url != cfg.server_url:
+            if self._team is not None:
+                self._retired.append(self._team)
+            self._team = TeamService(self, cfg.server_url, token)
+        return self._team
+
+    def start_team(self) -> None:
+        """At startup: resume the upload worker of a session signed in earlier."""
+        team = self.team()
+        if team is not None:
+            team.start()
+
+    def save_team_settings(self, team: TeamSettings) -> None:
+        if self.config_path is not None:
+            save_settings_sections(self.config_path, {"team": team})
+        self.settings = self.settings.model_copy(update={"team": team})
+
+    async def start_team_session(self, server_url: str, token: SecretStr) -> TeamService:
+        await self.end_team_session(keep_settings=True)
+        self.secrets = dataclasses.replace(self.secrets, team_server_token=token)
+        self.save_team_settings(
+            self.settings.team.model_copy(update={"enabled": True, "server_url": server_url})
+        )
+        service = self.team()
+        assert service is not None  # enabled, URL and token were all just set
+        service.start()
+        return service
+
+    async def end_team_session(self, *, keep_settings: bool = False) -> None:
+        """Stop the session and forget its token. The server URL stays, for the next sign-in."""
+        if self._team is not None:
+            await self._team.aclose()
+            self._team = None
+        self.secrets = dataclasses.replace(self.secrets, team_server_token=None)
+        if not keep_settings and self.settings.team.enabled:
+            self.save_team_settings(self.settings.team.model_copy(update={"enabled": False}))
+
     def retriever(self) -> Retriever:
         return Retriever(self.chunks(), self.embeddings())
 
     async def aclose(self) -> None:
+        if self._team is not None:
+            await self._team.aclose()
+            self._team = None
         for closeable in (
             self.market_provider,
             *self.llm_providers.values(),

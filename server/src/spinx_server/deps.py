@@ -42,7 +42,8 @@ def get_hash_slots(request: Request) -> asyncio.Semaphore:
 
 
 def client_ip(request: Request) -> str | None:
-    """The caller's address. Behind Caddy, uvicorn's proxy-headers mode puts the real one here."""
+    """The caller's address (behind nginx, :class:`~spinx_server.proxy.ForwardedFor` puts the
+    real one here)."""
     return request.client.host if request.client else None
 
 

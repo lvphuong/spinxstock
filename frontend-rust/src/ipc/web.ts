@@ -2,7 +2,7 @@
 //
 // The Vite dev server proxies `/v1/*` to a backend started by hand and adds its token, so the
 // token never reaches this code (see vite.config.ts). Desktop-only features (API keys, native
-// file picker) are unavailable here. Inside the desktop app this module is never called.
+// file picker, team server sign-in) are unavailable here. Inside the desktop app this module is never called.
 import { IpcError, isErrorBody } from "./errors";
 import type {
   ErrorBody,

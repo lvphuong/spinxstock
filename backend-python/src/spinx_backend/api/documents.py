@@ -1,5 +1,9 @@
 """Documents: ingest a local PDF/Excel file (streamed as a task), list, inspect, delete, rebuild
-the search index, and render a page for the citation viewer."""
+the search index, and render a page for the citation viewer.
+
+Documents copied from the team server (``origin = team``) come without their original; viewing
+one of their pages downloads it while signed in.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +21,8 @@ from spinx_backend.errors import ApiError
 from spinx_backend.runtime import Runtime
 from spinx_backend.services.documents import check_source
 from spinx_backend.tasks.ingest import IndexRunner, IngestRunner
+from spinx_backend.team.client import TeamError
+from spinx_backend.team.service import api_error
 from spinx_contracts.agent import RunCreated, RunKind, RunRequest
 from spinx_contracts.common import ErrorCode, Sha256Hex, Ticker
 from spinx_contracts.documents import (
@@ -24,6 +30,7 @@ from spinx_contracts.documents import (
     DocumentIndexStatus,
     DocumentIngestRequest,
     DocumentListItem,
+    DocumentOrigin,
 )
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
@@ -66,27 +73,45 @@ async def list_documents(
     db = runtime.database()
     counts, model_id = _index_counts(runtime)
     facts = db.fact_counts()
-    return [
-        DocumentListItem(
-            meta=meta, index=_status(counts, model_id, meta.id), fact_count=facts.get(meta.id, 0)
+    origins = db.document_origins()
+    store = runtime.documents()
+    items = []
+    for meta in db.list_documents(ticker):
+        origin, contributed_by = origins.get(meta.id, (DocumentOrigin.LOCAL, None))
+        items.append(
+            DocumentListItem(
+                meta=meta,
+                index=_status(counts, model_id, meta.id),
+                fact_count=facts.get(meta.id, 0),
+                origin=origin,
+                contributed_by=contributed_by,
+                has_original=store.original(meta.id) is not None,
+            )
         )
-        for meta in db.list_documents(ticker)
-    ]
+    return items
 
 
-@router.get("/{document_id}", response_model=DocumentDetail)
-async def get_document(document_id: DocumentId, runtime: RuntimeDep) -> DocumentDetail:
+def document_detail(runtime: Runtime, document_id: str) -> DocumentDetail:
     db = runtime.database()
     meta = db.get_document(document_id)
     if meta is None:
         raise ApiError(404, ErrorCode.NOT_FOUND, "Không tìm thấy tài liệu")
     counts, model_id = _index_counts(runtime)
+    origin, contributed_by = db.document_origins().get(document_id, (DocumentOrigin.LOCAL, None))
     return DocumentDetail(
         meta=meta,
         index=_status(counts, model_id, document_id),
+        origin=origin,
+        contributed_by=contributed_by,
+        has_original=runtime.documents().original(document_id) is not None,
         warnings=db.document_warnings(document_id),
         facts=db.document_facts(document_id),
     )
+
+
+@router.get("/{document_id}", response_model=DocumentDetail)
+async def get_document(document_id: DocumentId, runtime: RuntimeDep) -> DocumentDetail:
+    return document_detail(runtime, document_id)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -130,7 +155,7 @@ async def page_image(
     """A PDF page as PNG, to check a citation against the original."""
     path = runtime.documents().original(document_id)
     if path is None:
-        raise ApiError(404, ErrorCode.NOT_FOUND, "Không tìm thấy file gốc của tài liệu")
+        path = await _team_original(runtime, document_id)
     if path.suffix.lower() != ".pdf":
         raise ApiError(422, ErrorCode.VALIDATION_ERROR, "Chỉ xem được trang của file PDF")
     try:
@@ -140,3 +165,21 @@ async def page_image(
     return Response(
         content=png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"}
     )
+
+
+async def _team_original(runtime: Runtime, document_id: str) -> Path:
+    """The original of a team document, downloaded now; 404 for anything else."""
+    origin = runtime.database().document_origins().get(document_id)
+    if origin is None or origin[0] is not DocumentOrigin.TEAM:
+        raise ApiError(404, ErrorCode.NOT_FOUND, "Không tìm thấy file gốc của tài liệu")
+    team = runtime.team()
+    if team is None:
+        raise ApiError(
+            404,
+            ErrorCode.DATA_MISSING,
+            "Chưa có file gốc của tài liệu nhóm này; đăng nhập máy chủ nhóm để tải về.",
+        )
+    try:
+        return await team.fetch_original(document_id)
+    except TeamError as exc:
+        raise api_error(exc) from exc

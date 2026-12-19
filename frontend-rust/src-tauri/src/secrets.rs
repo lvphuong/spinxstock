@@ -9,6 +9,12 @@
 //!
 //! `SPINX_CREDENTIAL_STORE=off` (automated tests) leaves the credential store untouched: nothing
 //! is read from or written to it, so only the environment variables count.
+//!
+//! The team server's device token (`team_server_token`, ADR 0011) is kept the same way but is not
+//! one of the [`ACCOUNTS`] the settings screen lists: only sign-in stores it and sign-out removes
+//! it. With the credential store off it lives in memory for the session.
+
+use std::sync::Mutex;
 
 use keyring::Entry;
 
@@ -29,6 +35,10 @@ pub const ANTHROPIC_ACCOUNT: &str = "anthropic_api_key";
 pub const EMBEDDING_ACCOUNT: &str = "embedding_api_key";
 pub const DNSE_KEY_ACCOUNT: &str = "dnse_api_key";
 pub const DNSE_SECRET_ACCOUNT: &str = "dnse_api_secret";
+pub const TEAM_TOKEN_ACCOUNT: &str = "team_server_token";
+
+/// The team token while the credential store is off (automated tests): this session only.
+static SESSION_TEAM_TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn load_provider_secrets() -> ProviderSecrets {
     ProviderSecrets {
@@ -36,6 +46,49 @@ pub fn load_provider_secrets() -> ProviderSecrets {
         embedding_api_key: read(EMBEDDING_ACCOUNT),
         dnse_api_key: read(DNSE_KEY_ACCOUNT),
         dnse_api_secret: read(DNSE_SECRET_ACCOUNT),
+        team_server_token: read_team_token(),
+    }
+}
+
+fn session_token() -> std::sync::MutexGuard<'static, Option<String>> {
+    SESSION_TEAM_TOKEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn read_team_token() -> Option<String> {
+    if credential_store_enabled() {
+        read(TEAM_TOKEN_ACCOUNT)
+    } else {
+        session_token()
+            .clone()
+            .or_else(|| env_fallback(TEAM_TOKEN_ACCOUNT, |name| std::env::var(name).ok()))
+    }
+}
+
+/// Keep the device token a sign-in returned (Credential Manager, or memory when it is off).
+pub fn store_team_token(token: &str) -> Result<(), SecretError> {
+    let token = normalise(token)?;
+    if !credential_store_enabled() {
+        *session_token() = Some(token.to_owned());
+        return Ok(());
+    }
+    Entry::new(SERVICE, TEAM_TOKEN_ACCOUNT)?.set_password(token)?;
+    tracing::info!(account = TEAM_TOKEN_ACCOUNT, "secret_stored");
+    Ok(())
+}
+
+pub fn remove_team_token() -> Result<(), SecretError> {
+    session_token().take();
+    if !credential_store_enabled() {
+        return Ok(());
+    }
+    match Entry::new(SERVICE, TEAM_TOKEN_ACCOUNT)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => {
+            tracing::info!(account = TEAM_TOKEN_ACCOUNT, "secret_removed");
+            Ok(())
+        }
+        Err(err) => Err(err.into()),
     }
 }
 
@@ -182,6 +235,12 @@ mod tests {
             let wire = serde_json::to_value(account).unwrap();
             assert_eq!(wire, account_name(account));
         }
+        // the team token is not a key the settings screen manages
+        assert!(
+            ACCOUNTS
+                .iter()
+                .all(|&a| account_name(a) != TEAM_TOKEN_ACCOUNT)
+        );
     }
 
     #[test]

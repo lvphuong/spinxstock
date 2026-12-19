@@ -17,6 +17,7 @@ from spinx_backend.api import (
     runs,
     settings,
     system,
+    team,
     watchlist,
 )
 from spinx_backend.errors import install_error_handlers
@@ -30,6 +31,7 @@ def create_app(runtime: Runtime) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         log.info("backend_started", version=runtime.version, data_dir=str(runtime.data_dir))
+        runtime.start_team()
         yield
         await runtime.tasks.shutdown()
         await runtime.aclose()
@@ -55,4 +57,5 @@ def create_app(runtime: Runtime) -> FastAPI:
     app.include_router(reports.router)
     app.include_router(watchlist.router)
     app.include_router(settings.router)
+    app.include_router(team.router)
     return app

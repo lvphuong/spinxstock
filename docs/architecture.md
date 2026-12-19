@@ -97,8 +97,8 @@ Không đăng nhập thì app chạy y như trên. Thiết kế: [ADR 0011](adr/
 |---|---|
 | S0 | Thiết kế (**xong**) |
 | S1 | Chuẩn bị ở client, không đổi hành vi: migration SQLite, `extractor_version`, làm giàu `Report`/`Citation`, tách `spinx-contracts`, sửa lỗi `chunks_fts` và thứ tự `doc_period` (**xong**) |
-| S2 | Máy chủ khung: schema + Alembic, auth, admin CLI, Docker Compose + Caddy (**xong, chờ xác nhận**) |
-| S3 | Tài liệu / fact set / chunk qua API, client `team/` + outbox, đăng nhập trong Cài đặt |
+| S2 | Máy chủ khung: schema + Alembic, auth, admin CLI, Docker Compose (sau nginx của VPS) (**xong**) |
+| S3 | Tài liệu / fact set / chunk qua API, client `team/` + outbox, đăng nhập trong Cài đặt (**xong, chờ xác nhận**) |
 | S4 | Dữ liệu thị trường qua máy chủ |
 | S5 | Chia sẻ báo cáo, tab "Báo cáo nhóm" |
 | S6 | Tìm kiếm hybrid trên máy chủ, worker nhúng tuỳ chọn |

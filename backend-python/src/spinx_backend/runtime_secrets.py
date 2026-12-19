@@ -15,6 +15,7 @@ class Secrets:
     embedding_api_key: SecretStr | None = None
     dnse_api_key: SecretStr | None = None
     dnse_api_secret: SecretStr | None = None
+    team_server_token: SecretStr | None = None
 
     @classmethod
     def from_contract(cls, secrets: ProviderSecrets) -> Secrets:
@@ -23,6 +24,7 @@ class Secrets:
             embedding_api_key=_secret(secrets.embedding_api_key),
             dnse_api_key=_secret(secrets.dnse_api_key),
             dnse_api_secret=_secret(secrets.dnse_api_secret),
+            team_server_token=_secret(secrets.team_server_token),
         )
 
 

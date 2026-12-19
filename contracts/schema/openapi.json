@@ -392,6 +392,17 @@
       "DocumentDetail": {
         "additionalProperties": false,
         "properties": {
+          "contributed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributed By"
+          },
           "facts": {
             "items": {
               "$ref": "#/components/schemas/FinancialFact"
@@ -399,11 +410,20 @@
             "title": "Facts",
             "type": "array"
           },
+          "has_original": {
+            "default": true,
+            "title": "Has Original",
+            "type": "boolean"
+          },
           "index": {
             "$ref": "#/components/schemas/DocumentIndexStatus"
           },
           "meta": {
             "$ref": "#/components/schemas/DocumentMeta"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/DocumentOrigin",
+            "default": "local"
           },
           "warnings": {
             "items": {
@@ -416,6 +436,9 @@
         "required": [
           "meta",
           "index",
+          "origin",
+          "contributed_by",
+          "has_original",
           "warnings",
           "facts"
         ],
@@ -499,22 +522,47 @@
       "DocumentListItem": {
         "additionalProperties": false,
         "properties": {
+          "contributed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Người tải tài liệu lên máy chủ nhóm (khi origin = team).",
+            "title": "Contributed By"
+          },
           "fact_count": {
             "minimum": 0.0,
             "title": "Fact Count",
             "type": "integer"
+          },
+          "has_original": {
+            "default": true,
+            "description": "Máy này có file gốc (cần để xem trang và tạo lại chỉ mục).",
+            "title": "Has Original",
+            "type": "boolean"
           },
           "index": {
             "$ref": "#/components/schemas/DocumentIndexStatus"
           },
           "meta": {
             "$ref": "#/components/schemas/DocumentMeta"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/DocumentOrigin",
+            "default": "local"
           }
         },
         "required": [
           "meta",
           "index",
-          "fact_count"
+          "fact_count",
+          "origin",
+          "contributed_by",
+          "has_original"
         ],
         "title": "DocumentListItem",
         "type": "object"
@@ -657,6 +705,14 @@
         ],
         "title": "DocumentMeta",
         "type": "object"
+      },
+      "DocumentOrigin": {
+        "enum": [
+          "local",
+          "team"
+        ],
+        "title": "DocumentOrigin",
+        "type": "string"
       },
       "DocumentSource": {
         "additionalProperties": false,
@@ -2730,6 +2786,279 @@
         ],
         "title": "StatementType",
         "type": "string"
+      },
+      "TeamLoginRequest": {
+        "additionalProperties": false,
+        "description": "Rust → sidecar ``POST /v1/team/login`` (not reachable from the webview).",
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "server_url": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Server Url",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_url",
+          "username",
+          "password"
+        ],
+        "title": "TeamLoginRequest",
+        "type": "object"
+      },
+      "TeamLoginResult": {
+        "additionalProperties": false,
+        "description": "Sidecar → Rust only: Rust stores ``token`` and passes ``status`` on to the webview.",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/TeamStatus"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "status"
+        ],
+        "title": "TeamLoginResult",
+        "type": "object"
+      },
+      "TeamPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "upload_documents": {
+            "title": "Upload Documents",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "upload_documents"
+        ],
+        "title": "TeamPreferences",
+        "type": "object"
+      },
+      "TeamQueued": {
+        "additionalProperties": false,
+        "properties": {
+          "queued": {
+            "minimum": 0.0,
+            "title": "Queued",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "TeamQueued",
+        "type": "object"
+      },
+      "TeamRole": {
+        "enum": [
+          "admin",
+          "member",
+          "reader"
+        ],
+        "title": "TeamRole",
+        "type": "string"
+      },
+      "TeamState": {
+        "enum": [
+          "off",
+          "online",
+          "offline",
+          "expired",
+          "incompatible"
+        ],
+        "title": "TeamState",
+        "type": "string"
+      },
+      "TeamStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "outbox_failed": {
+            "default": 0,
+            "description": "Mục máy chủ từ chối, cần xem lại.",
+            "minimum": 0.0,
+            "title": "Outbox Failed",
+            "type": "integer"
+          },
+          "outbox_pending": {
+            "default": 0,
+            "description": "Mục đang chờ tải lên.",
+            "minimum": 0.0,
+            "title": "Outbox Pending",
+            "type": "integer"
+          },
+          "server_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Name"
+          },
+          "server_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Url"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TeamState"
+          },
+          "upload_documents": {
+            "description": "Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp.",
+            "title": "Upload Documents",
+            "type": "boolean"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamUser"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "server_url",
+          "server_name",
+          "user",
+          "upload_documents",
+          "outbox_pending",
+          "outbox_failed",
+          "last_error"
+        ],
+        "title": "TeamStatus",
+        "type": "object"
+      },
+      "TeamSyncResult": {
+        "additionalProperties": false,
+        "description": "``POST /v1/team/sync/{ticker}``: what one check against the server brought in.",
+        "properties": {
+          "imported": {
+            "default": 0,
+            "description": "Tài liệu mới chép về máy.",
+            "minimum": 0.0,
+            "title": "Imported",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "skipped": {
+            "default": false,
+            "description": "Vừa kiểm tra gần đây, chưa hỏi lại.",
+            "title": "Skipped",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TeamState"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "updated": {
+            "default": 0,
+            "description": "Tài liệu được thay số liệu mới hơn.",
+            "minimum": 0.0,
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticker",
+          "state",
+          "imported",
+          "updated",
+          "skipped",
+          "message"
+        ],
+        "title": "TeamSyncResult",
+        "type": "object"
+      },
+      "TeamUser": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TeamRole"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "role"
+        ],
+        "title": "TeamUser",
+        "type": "object"
       },
       "Unit": {
         "enum": [
@@ -4845,6 +5174,585 @@
         "summary": "Shutdown",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/v1/team/documents/{document_id}/fetch": {
+      "post": {
+        "description": "Download a team document's original. Asking again while it downloads waits for the same\ndownload; giving up (timeout) does not stop it.",
+        "operationId": "team_fetch_original_v1_team_documents__document_id__fetch_post",
+        "parameters": [
+          {
+            "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "description": "SHA-256 (hex thường) của nội dung file; dùng làm document_id.",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Fetch Original",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/login": {
+      "post": {
+        "description": "Rust core only. The token in the reply must not reach the webview.",
+        "operationId": "team_login_v1_team_login_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamLoginResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Login",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/logout": {
+      "post": {
+        "description": "Rust core only; it removes the stored token afterwards.",
+        "operationId": "team_logout_v1_team_logout_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Logout",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/outbox/backfill": {
+      "post": {
+        "description": "Queue every document ingested on this machine (those the server has are skipped).",
+        "operationId": "team_backfill_v1_team_outbox_backfill_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Backfill",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/outbox/retry": {
+      "post": {
+        "operationId": "team_retry_v1_team_outbox_retry_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Retry",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/preferences": {
+      "put": {
+        "operationId": "team_preferences_v1_team_preferences_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Preferences",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/status": {
+      "get": {
+        "operationId": "team_status_v1_team_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Status",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/v1/team/sync/{ticker}": {
+      "post": {
+        "description": "Copy the ticker's documents from the server. Not signed in: does nothing.",
+        "operationId": "team_sync_v1_team_sync__ticker__post",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Force",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamSyncResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team Sync",
+        "tags": [
+          "team"
         ]
       }
     },

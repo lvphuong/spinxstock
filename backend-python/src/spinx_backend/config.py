@@ -103,6 +103,23 @@ class MarketSettings(SettingsModel):
     history_days: int = Field(default=400, ge=30, description="Cửa sổ giá mặc định cho định giá.")
 
 
+class TeamSettings(SettingsModel):
+    """The optional team server (ADR 0011). Written by sign-in and sign-out, not by the settings
+    screen; without a sign-in nothing here is used."""
+
+    enabled: bool = False
+    server_url: str = ""
+    upload_documents: bool = Field(
+        default=True, description="Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp."
+    )
+    sync_ttl_min: int = Field(
+        default=10, ge=1, le=1_440, description="Không hỏi lại máy chủ về một mã trong khoảng này."
+    )
+    connect_timeout_s: float = Field(default=5.0, gt=0, le=60)
+    request_timeout_s: float = Field(default=20.0, gt=0, le=600)
+    max_download_mb: int = Field(default=300, ge=1, le=2_000)
+
+
 class ToolSettings(SettingsModel):
     enabled: bool = True
     timeout_s: float = Field(default=60.0, gt=0)
@@ -121,6 +138,7 @@ class AppSettings(BaseSettings):
     embeddings: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     market: MarketSettings = Field(default_factory=MarketSettings)
     rag: RagSettings = Field(default_factory=RagSettings)
+    team: TeamSettings = Field(default_factory=TeamSettings)
     tools: dict[str, ToolSettings] = Field(default_factory=dict)
     demo_step_delay_s: float = Field(default=0.35, ge=0)
     sse_heartbeat_s: float = Field(default=15.0, gt=0)

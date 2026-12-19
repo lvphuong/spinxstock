@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, TextIO
 
 from pydantic import ValidationError
@@ -25,8 +26,17 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from spinx_contracts.team import TeamRole
 from spinx_server.app import MIN_PGVECTOR
 from spinx_server.audit import CLI_ACTOR, audit
+from spinx_server.blobstore import LocalFsBlobStore
 from spinx_server.config import ServerSettings
-from spinx_server.db import device_tokens, login_attempts, make_engine, users
+from spinx_server.db import (
+    chunk_sets,
+    device_tokens,
+    documents,
+    fact_sets,
+    login_attempts,
+    make_engine,
+    users,
+)
 from spinx_server.migrate import current_revision, head_revision, upgrade
 from spinx_server.security import hash_password, password_problem
 
@@ -43,6 +53,7 @@ class Context:
     database_url: str
     stdin: TextIO
     out: TextIO
+    blob_dir: Path = Path("/data/blobs")
 
     def say(self, message: str) -> None:
         print(message, file=self.out)
@@ -382,9 +393,44 @@ async def cmd_stats(ctx: Context, engine: AsyncEngine) -> int:
                 login_attempts.c.ok.is_(False), login_attempts.c.at > day_ago
             )
         )
+        n_docs = await count(select(func.count()).where(documents.c.withdrawn_at.is_(None)))
+        n_files = await count(select(func.count()).where(documents.c.file_uploaded_at.is_not(None)))
+        n_fact_sets = await count(select(func.count()).select_from(fact_sets))
+        n_chunk_sets = await count(select(func.count()).select_from(chunk_sets))
     ctx.say(f"tài khoản:           {n_users} ({n_disabled} bị khoá)")
     ctx.say(f"phiên đang hoạt động: {n_tokens}")
     ctx.say(f"đăng nhập 24 giờ:    {n_ok} thành công, {n_failed} sai")
+    ctx.say(f"tài liệu:            {n_docs} ({n_files} có file gốc)")
+    ctx.say(f"bộ số liệu / chỉ mục: {n_fact_sets} / {n_chunk_sets}")
+    return 0
+
+
+async def cmd_verify_blobs(ctx: Context, engine: AsyncEngine) -> int:
+    """Every document marked as having its file: is the blob there, and (unless --quick) does it
+    still hash to its name?"""
+    store = LocalFsBlobStore(ctx.blob_dir)
+    async with engine.connect() as conn:
+        shas = list(
+            (
+                await conn.execute(
+                    select(documents.c.sha256)
+                    .where(documents.c.file_uploaded_at.is_not(None))
+                    .order_by(documents.c.sha256)
+                )
+            ).scalars()
+        )
+    bad: list[str] = []
+    for sha in shas:
+        if ctx.args.quick:
+            ok = store.path(sha) is not None
+        else:
+            ok = await asyncio.to_thread(store.verify, sha)
+        if not ok:
+            bad.append(sha)
+            ctx.say(f"hỏng hoặc thiếu: {sha}")
+    ctx.say(f"Đã kiểm {len(shas)} file, {len(bad)} lỗi.")
+    if bad:
+        raise CliError(f"{len(bad)} file gốc bị thiếu hoặc không khớp mã băm")
     return 0
 
 
@@ -432,6 +478,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--all", action="store_true", help="cả phiên đã thu hồi hoặc hết hạn")
     add("revoke-token", "thu hồi một phiên", cmd_revoke_token).add_argument("token_id")
     add("stats", "số liệu tổng quan", cmd_stats)
+    p = add("verify-blobs", "kiểm tra file gốc của tài liệu (mã băm)", cmd_verify_blobs)
+    p.add_argument("--quick", action="store_true", help="chỉ kiểm file có tồn tại")
     return parser
 
 
@@ -450,6 +498,11 @@ def main(
     out: TextIO | None = None,
     err: TextIO | None = None,
 ) -> int:
+    # messages are Vietnamese: a Windows console (cp1252) would fail on them
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     err = err or sys.stderr
     try:
@@ -458,7 +511,11 @@ def main(
         print("Thiếu SPINX_SERVER_DATABASE_URL.", file=err)
         return 1
     ctx = Context(
-        args, settings.database_url.get_secret_value(), stdin or sys.stdin, out or sys.stdout
+        args,
+        settings.database_url.get_secret_value(),
+        stdin or sys.stdin,
+        out or sys.stdout,
+        blob_dir=settings.blob_dir,
     )
     try:
         if args.func is None:  # migrate: alembic runs its own event loop

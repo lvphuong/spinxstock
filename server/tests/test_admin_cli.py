@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from spinx_server.admin_cli import main
 from spinx_server.db import audit_log, device_tokens, users
+from spinx_server.migrate import head_revision
 from tests.conftest import PASSWORD, bearer, login, token_for
 
 
@@ -178,11 +179,10 @@ async def test_check_reports_schema_and_pgvector(engine: AsyncEngine) -> None:
 async def test_migrate_is_idempotent(engine: AsyncEngine) -> None:
     result = await run("migrate")
     assert result.code == 0
-    assert "0001" in result.out
+    assert head_revision() in result.out
     async with engine.connect() as conn:
-        assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar() == (
-            "0001"
-        )
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
+    assert version == head_revision()
 
 
 async def test_missing_database_url_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:

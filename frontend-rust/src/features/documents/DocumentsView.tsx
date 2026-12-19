@@ -1,9 +1,17 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Cited, Empty, ErrorAlert, Loading, Notice, StatusTag } from "../../components/common";
-import { api, useBackendReady, useDocument, useDocuments, useInvalidateDocumentData } from "../../ipc/api";
+import {
+  api,
+  keys,
+  useBackendReady,
+  useDocument,
+  useDocuments,
+  useInvalidateDocumentData,
+  useTeamSignedIn,
+} from "../../ipc/api";
 import { inTauri, pickDocumentFiles } from "../../ipc/commands";
 import { IpcError } from "../../ipc/errors";
 import type { DocumentListItem } from "../../ipc/generated/contracts";
@@ -178,11 +186,57 @@ function IndexCell({ item }: { item: DocumentListItem }) {
   );
 }
 
+/** Team documents arrive without their original file; it is downloaded on request. */
+function useFetchOriginal() {
+  const client = useQueryClient();
+  const invalidate = useInvalidateDocumentData();
+  return useMutation({
+    mutationFn: (id: string) => api.fetchOriginal(id),
+    onSuccess: (detail) => {
+      client.setQueryData(keys.document(detail.meta.id), detail);
+      invalidate();
+    },
+  });
+}
+
+function SourceCell({ item, signedIn }: { item: DocumentListItem; signedIn: boolean }) {
+  const fetch = useFetchOriginal();
+  if (item.origin === "local") return <span className="muted">Máy này</span>;
+  return (
+    <div>
+      <span className="source-team" title="Chép về từ máy chủ nhóm">
+        Nhóm{item.contributed_by ? ` · ${item.contributed_by}` : ""}
+      </span>
+      {!item.has_original && (
+        <div className="row-note">
+          chưa tải bản gốc{" "}
+          {signedIn && (
+            <button
+              type="button"
+              className="link"
+              disabled={fetch.isPending}
+              onClick={() => fetch.mutate(item.meta.id)}
+              title="Tải file gốc từ máy chủ nhóm (cần để xem trang trích dẫn)"
+            >
+              {fetch.isPending ? "đang tải…" : "tải về"}
+            </button>
+          )}
+        </div>
+      )}
+      {fetch.error && (
+        <div className="row-note warn-text" title={fetch.error instanceof IpcError ? (fetch.error.body.detail ?? "") : ""}>
+          {fetch.error instanceof IpcError ? fetch.error.body.message : String(fetch.error)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DocumentDetailPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useDocument(id);
   if (detail.isPending) return <Loading />;
   if (detail.error) return <ErrorAlert error={detail.error} title="Không tải được tài liệu" />;
-  const { meta, warnings, facts, index } = detail.data;
+  const { meta, warnings, facts, index, origin, contributed_by, has_original } = detail.data;
   const statements = [...new Set(facts.map((f) => f.statement_type))];
   return (
     <div className="card detail">
@@ -211,6 +265,15 @@ function DocumentDetailPanel({ id, onClose }: { id: string; onClose: () => void 
         <dd>
           {index.chunks} đoạn, {index.vectors} vector {index.embedding_model ? `(${index.embedding_model})` : "(chỉ từ khoá)"}
         </dd>
+        {origin === "team" && (
+          <>
+            <dt>Nguồn</dt>
+            <dd>
+              Máy chủ nhóm{contributed_by ? `, do ${contributed_by} tải lên` : ""} ·{" "}
+              {has_original ? "đã có file gốc" : "chưa tải file gốc"}
+            </dd>
+          </>
+        )}
         <dt>Mã tài liệu</dt>
         <dd>
           <code>{meta.id.slice(0, 16)}…</code>
@@ -280,6 +343,7 @@ function DocumentDetailPanel({ id, onClose }: { id: string; onClose: () => void 
 export function DocumentsTable({ ticker }: { ticker?: string }) {
   const ready = useBackendReady();
   const documents = useDocuments(ticker);
+  const signedIn = useTeamSignedIn();
   const rebuildIndex = useJobs((s) => s.rebuildIndex);
   const invalidate = useInvalidateDocumentData();
   const [selected, setSelected] = useState<string | null>(null);
@@ -297,6 +361,8 @@ export function DocumentsTable({ ticker }: { ticker?: string }) {
   const items = documents.data ?? [];
   const tickers = useMemo(() => [...new Set(items.map((i) => i.meta.ticker).filter(Boolean))].sort(), [items]);
   const shown = filter ? items.filter((i) => i.meta.ticker === filter) : items;
+  // standalone use looks as before: the column appears with a team session or team documents
+  const showSource = signedIn || items.some((i) => i.origin === "team");
 
   if (!ready || documents.isPending) return <Loading />;
   return (
@@ -324,6 +390,7 @@ export function DocumentsTable({ ticker }: { ticker?: string }) {
             <thead>
               <tr>
                 <th>Tài liệu</th>
+                {showSource && <th>Nguồn</th>}
                 <th>Mã</th>
                 <th>Kỳ</th>
                 <th>Loại</th>
@@ -350,6 +417,11 @@ export function DocumentsTable({ ticker }: { ticker?: string }) {
                         {m.scope ? ` · ${SCOPE_LABEL[m.scope]}` : ""}
                       </div>
                     </td>
+                    {showSource && (
+                      <td>
+                        <SourceCell item={item} signedIn={signedIn} />
+                      </td>
+                    )}
                     <td>{m.ticker ?? <span className="muted">?</span>}</td>
                     <td>{m.period ? periodLabel(m.period) : <span className="muted">?</span>}</td>
                     <td>{DOC_TYPE_LABEL[m.doc_type]}</td>

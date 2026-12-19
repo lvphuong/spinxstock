@@ -16,6 +16,9 @@ from spinx_backend.documents.layout import PageText, group_rows
 
 _HEADING = re.compile(r"^(?:[IVX]{1,5}\.|\d{1,2}(?:\.\d{1,2})*\.?|[A-Z]\.)\s+\S")
 MIN_CHUNK_CHARS = 80
+#: Version of the chunking rules. Raise it whenever a change here (or in the page text it reads)
+#: chunks a document differently: the team server replaces a chunk set by a higher version only.
+CHUNKER_VERSION = 1
 
 
 @dataclass(frozen=True, slots=True)

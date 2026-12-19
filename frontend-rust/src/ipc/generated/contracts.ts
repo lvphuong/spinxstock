@@ -114,6 +114,11 @@ export type IngestStatus =
   "pending" | "parsing" | "extracting" | "indexing" | "done" | "needs_review" | "failed";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "DocumentOrigin".
+ */
+export type DocumentOrigin = "local" | "team";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "HealthStatus".
  */
 export type HealthStatus = "ok" | "degraded";
@@ -168,7 +173,17 @@ export type StepOutcome = "ok" | "error";
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "StepKind".
  */
-export type StepKind = "planning" | "tool" | "answer" | "validation";
+export type StepKind = "planning" | "tool" | "answer" | "validation" | "sync";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamState".
+ */
+export type TeamState = "off" | "online" | "offline" | "expired" | "incompatible";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamRole".
+ */
+export type TeamRole = "admin" | "member" | "reader";
 
 /**
  * A value fetched from a market-data provider.
@@ -236,6 +251,10 @@ export interface ProviderSecrets {
   dnse_api_key?: string | null;
   dnse_api_secret?: string | null;
   embedding_api_key?: string | null;
+  /**
+   * Device token của máy chủ nhóm (Credential Manager, tài khoản team_server_token). Không phải API key: chỉ đăng nhập/đăng xuất ghi nó, màn hình API key không hiện.
+   */
+  team_server_token?: string | null;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -372,9 +391,12 @@ export interface DataAsOf {
  * via the `definition` "DocumentDetail".
  */
 export interface DocumentDetail {
+  contributed_by: string | null;
   facts: FinancialFact[];
+  has_original: boolean;
   index: DocumentIndexStatus;
   meta: DocumentMeta;
+  origin: DocumentOrigin;
   warnings: string[];
 }
 /**
@@ -533,9 +555,18 @@ export interface DocumentIngestRequest {
  * via the `definition` "DocumentListItem".
  */
 export interface DocumentListItem {
+  /**
+   * Người tải tài liệu lên máy chủ nhóm (khi origin = team).
+   */
+  contributed_by: string | null;
   fact_count: number;
+  /**
+   * Máy này có file gốc (cần để xem trang và tạo lại chỉ mục).
+   */
+  has_original: boolean;
   index: DocumentIndexStatus;
   meta: DocumentMeta;
+  origin: DocumentOrigin;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -1214,6 +1245,100 @@ export interface ToolResultPayload {
   summary: string;
   tool_name: string;
   type: "tool.result";
+}
+/**
+ * Rust → sidecar ``POST /v1/team/login`` (not reachable from the webview).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamLoginRequest".
+ */
+export interface TeamLoginRequest {
+  password: string;
+  server_url: string;
+  username: string;
+}
+/**
+ * Sidecar → Rust only: Rust stores ``token`` and passes ``status`` on to the webview.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamLoginResult".
+ */
+export interface TeamLoginResult {
+  status: TeamStatus;
+  token: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamStatus".
+ */
+export interface TeamStatus {
+  last_error: string | null;
+  /**
+   * Mục máy chủ từ chối, cần xem lại.
+   */
+  outbox_failed: number;
+  /**
+   * Mục đang chờ tải lên.
+   */
+  outbox_pending: number;
+  server_name: string | null;
+  server_url: string | null;
+  state: TeamState;
+  /**
+   * Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp.
+   */
+  upload_documents: boolean;
+  user: TeamUser | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamUser".
+ */
+export interface TeamUser {
+  display_name: string | null;
+  id: string;
+  role: TeamRole;
+  username: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamPreferences".
+ */
+export interface TeamPreferences {
+  upload_documents: boolean;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamQueued".
+ */
+export interface TeamQueued {
+  queued: number;
+}
+/**
+ * ``POST /v1/team/sync/{ticker}``: what one check against the server brought in.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamSyncResult".
+ */
+export interface TeamSyncResult {
+  /**
+   * Tài liệu mới chép về máy.
+   */
+  imported: number;
+  message: string | null;
+  /**
+   * Vừa kiểm tra gần đây, chưa hỏi lại.
+   */
+  skipped: boolean;
+  state: TeamState;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+  /**
+   * Tài liệu được thay số liệu mới hơn.
+   */
+  updated: number;
 }
 /**
  * Point-in-time valuation multiples, all computed by the analytics engine.

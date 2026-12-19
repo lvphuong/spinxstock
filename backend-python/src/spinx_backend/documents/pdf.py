@@ -149,6 +149,19 @@ class DirPageCache:
             log.warning("ocr_cache_corrupt", path=str(path))
             return None
 
+    def entries(self, doc_id: str) -> list[PageText]:
+        """Every cached page of a document (unreadable files are skipped), by page number."""
+        folder = self._root / doc_id
+        if not folder.is_dir():
+            return []
+        pages: list[PageText] = []
+        for path in sorted(folder.glob("p*.json")):
+            try:
+                pages.append(PageText.from_json(json.loads(path.read_text(encoding="utf-8"))))
+            except (OSError, ValueError, KeyError, TypeError):
+                log.warning("ocr_cache_corrupt", path=str(path))
+        return pages
+
     def put(self, doc_id: str, page: PageText) -> None:
         if page.engine is None:
             return

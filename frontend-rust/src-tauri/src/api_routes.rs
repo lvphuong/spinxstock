@@ -1,8 +1,9 @@
 //! The sidecar routes the webview may call through the generic `api_request` command.
 //!
 //! The webview never holds the bearer token, and it may not reach every route either: lifecycle
-//! routes (`/v1/shutdown`), run creation and event streams have their own commands, and anything
-//! not listed here is refused before a request is made. Path parameters are checked against the
+//! routes (`/v1/shutdown`), run creation, event streams and team sign-in/sign-out (which carry a
+//! password and a token) have their own commands, and anything not listed here is refused before
+//! a request is made. Path parameters are checked against the
 //! shapes the backend accepts (ticker, document hash, report id, task id).
 
 use serde::Deserialize;
@@ -66,6 +67,24 @@ const ROUTES: &[(HttpMethod, &[Seg])] = &[
     (Get, &[Lit("v1"), Lit("runs"), TaskId]),
     (Get, &[Lit("v1"), Lit("settings")]),
     (Put, &[Lit("v1"), Lit("settings")]),
+    (Get, &[Lit("v1"), Lit("team"), Lit("status")]),
+    (Put, &[Lit("v1"), Lit("team"), Lit("preferences")]),
+    (Post, &[Lit("v1"), Lit("team"), Lit("sync"), Ticker]),
+    (
+        Post,
+        &[Lit("v1"), Lit("team"), Lit("outbox"), Lit("backfill")],
+    ),
+    (Post, &[Lit("v1"), Lit("team"), Lit("outbox"), Lit("retry")]),
+    (
+        Post,
+        &[
+            Lit("v1"),
+            Lit("team"),
+            Lit("documents"),
+            DocumentId,
+            Lit("fetch"),
+        ],
+    ),
 ];
 
 const MAX_QUERY_VALUE: usize = 200;
@@ -202,6 +221,30 @@ mod tests {
             Ok(())
         );
         assert_eq!(check_route(Put, "/v1/settings"), Ok(()));
+        assert_eq!(check_route(Get, "/v1/team/status"), Ok(()));
+        assert_eq!(check_route(Post, "/v1/team/sync/HPG"), Ok(()));
+        assert_eq!(
+            check_route(Post, &format!("/v1/team/documents/{DOC}/fetch")),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn team_sign_in_and_out_are_not_for_the_webview() {
+        // they carry the password and the device token: only commands::team calls them
+        for method in [Get, Post, Put, Delete] {
+            for path in ["/v1/team/login", "/v1/team/logout"] {
+                assert!(
+                    matches!(
+                        check_route(method, path),
+                        Err(RouteError::NotAllowed { .. })
+                    ),
+                    "{method:?} {path}"
+                );
+            }
+        }
+        assert!(check_route(Post, "/v1/team/sync/hpg").is_err());
+        assert!(check_route(Post, "/v1/team/documents/ABC/fetch").is_err());
     }
 
     #[test]

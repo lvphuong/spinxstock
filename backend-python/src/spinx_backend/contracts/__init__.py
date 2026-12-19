@@ -43,6 +43,14 @@ from spinx_contracts.system import (
     SecretStatus,
     SidecarStatus,
 )
+from spinx_contracts.team import (
+    TeamLoginRequest,
+    TeamLoginResult,
+    TeamPreferences,
+    TeamQueued,
+    TeamStatus,
+    TeamSyncResult,
+)
 from spinx_contracts.watchlist import WatchlistItem
 
 #: Models whose JSON is *consumed* by Python (validation-mode schema: defaults are optional).
@@ -50,6 +58,8 @@ INPUT_MODELS: tuple[type[BaseModel], ...] = (
     BootstrapMessage,
     RunRequest,
     DocumentIngestRequest,
+    TeamLoginRequest,
+    TeamPreferences,
 )
 
 #: Models whose JSON is *produced* by Python or Rust (serialization-mode schema).
@@ -82,6 +92,10 @@ OUTPUT_MODELS: tuple[type[BaseModel], ...] = (
     WatchlistItem,
     SettingsView,
     EditableSettings,
+    TeamStatus,
+    TeamLoginResult,
+    TeamSyncResult,
+    TeamQueued,
 )
 
 __all__ = ["INPUT_MODELS", "OUTPUT_MODELS"]

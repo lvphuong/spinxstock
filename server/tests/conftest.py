@@ -12,6 +12,7 @@ import os
 import secrets
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -107,8 +108,8 @@ def settings_for(database_url: str, **overrides: Any) -> ServerSettings:
 
 
 @pytest.fixture
-def settings(database_url: str) -> ServerSettings:
-    return settings_for(database_url)
+def settings(database_url: str, tmp_path: Path) -> ServerSettings:
+    return settings_for(database_url, blob_dir=tmp_path / "blobs")
 
 
 @pytest.fixture

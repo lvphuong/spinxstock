@@ -81,7 +81,9 @@ File tải lên được kiểm sha256, magic bytes và kích thước, và khô
   - PostgreSQL + pgvector (≥ 0.8.2) + `unaccent` + `citext`;
   - blob store trên volume, định danh theo sha256;
   - hàng đợi job bằng Postgres (`FOR UPDATE SKIP LOCKED`);
-  - chạy bằng Docker Compose sau Caddy (TLS tự động).
+  - chạy bằng Docker Compose; API chỉ mở ở `127.0.0.1` của VPS, nginx của VPS lo TLS (certbot) và
+    chuyển request vào, giống spinxbook. Ban đầu chọn Caddy; người dùng đổi sang nginx ngày
+    2026-12-19.
 - **Hợp đồng dùng chung:** tách `spinx_backend/contracts/` thành package `packages/spinx-contracts`
   (`spinx_contracts`), để server dùng mà không kéo theo PyMuPDF/OCR. Vẫn một nguồn hợp đồng như
   ADR 0003.
@@ -125,7 +127,8 @@ File tải lên được kiểm sha256, magic bytes và kích thước, và khô
 
 ### Bảo mật khi mở Internet
 
-- Chỉ Caddy mở cổng 80/443. Postgres, api và worker nằm trong mạng nội bộ Docker.
+- Ra Internet chỉ có nginx của VPS (80/443). api chỉ mở cổng ở `127.0.0.1`, Postgres nằm trong
+  mạng nội bộ Docker.
 - Tường lửa chỉ mở 22/80/443. SSH chỉ dùng khoá.
 - HSTS. Tắt `/docs` ở production.
 - Giới hạn kích thước body.

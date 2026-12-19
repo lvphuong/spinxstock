@@ -957,6 +957,7 @@ mod tests {
                 embedding_api_key: None,
                 dnse_api_key: None,
                 dnse_api_secret: None,
+                team_server_token: None,
             },
         );
         config.log_level = LogLevel::Debug;
