@@ -9,6 +9,22 @@ from pydantic import Field
 from spinx_contracts.common import ContractModel, DecimalStr, Exchange, SourceRef, Ticker
 from spinx_contracts.financials import AccountingRegime
 
+#: Vietnam time. A fixed UTC+7 (no daylight saving since 1975), so it needs no tz database: the
+#: team server's slim image has none.
+VN_TZ = dt.timezone(dt.timedelta(hours=7), "ICT")
+#: A session's end-of-day data is final after the close (ATC, then the post-close session).
+SESSION_CLOSE = dt.time(15, 30)
+
+
+def last_final_session(now: dt.datetime) -> dt.date:
+    """The latest date whose end-of-day data is final (weekends roll back to Friday). Shared by
+    the app (what it caches) and the team server (what it accepts from members)."""
+    local = now.astimezone(VN_TZ)
+    day = local.date() if local.time() >= SESSION_CLOSE else local.date() - dt.timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= dt.timedelta(days=1)
+    return day
+
 
 class PriceBarEOD(ContractModel):
     ticker: Ticker
@@ -77,4 +93,11 @@ class ForeignTradingDay(ContractModel):
 class MarketStatus(ContractModel):
     provider: str
     configured: bool = Field(description="Đã có thông tin xác thực (API key) cho nhà cung cấp.")
+    team: bool = Field(
+        default=False,
+        description=(
+            "Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại"
+            " và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ."
+        ),
+    )
     message: str | None = None

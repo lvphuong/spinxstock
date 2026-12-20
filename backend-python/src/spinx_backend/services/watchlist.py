@@ -93,7 +93,7 @@ async def build_item(
     db = runtime.database()
     notes: list[str] = []
     configured = runtime.provider().configured
-    if refresh and configured:
+    if refresh and (configured or runtime.market().available):  # a team server may have it
         await _refresh(runtime, ticker, notes)
 
     cached_profile = db.profile(ticker)

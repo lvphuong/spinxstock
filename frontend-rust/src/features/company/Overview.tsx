@@ -119,8 +119,10 @@ export function Overview({ ticker, scope }: { ticker: string; scope: ReportScope
   const metrics = useMetrics(ticker, scope);
   const market = useMarketStatus();
   const configured = market.data?.configured ?? false;
-  const prices = usePrices(ticker, daysAgo(365), configured);
-  const foreign = useForeign(ticker, daysAgo(45), configured);
+  // signed in to a team server that shares market data, prices come from it without a key
+  const available = configured || (market.data?.team ?? false);
+  const prices = usePrices(ticker, daysAgo(365), available);
+  const foreign = useForeign(ticker, daysAgo(45), available);
   const showCitation = useCitation((s) => s.show);
 
   if (financials.isPending || metrics.isPending) return <Loading />;
@@ -178,7 +180,7 @@ export function Overview({ ticker, scope }: { ticker: string; scope: ReportScope
       <ErrorAlert error={financials.error} title="Không tải được BCTC" />
       <ErrorAlert error={metrics.error} title="Không tính được chỉ số" />
       <div className="tiles">
-        {configured && <PriceTile ticker={ticker} bars={bars} />}
+        {available && <PriceTile ticker={ticker} bars={bars} />}
         {tiles.map((t) => (
           <Tile key={t.id} ticker={ticker} label={t.label} metric={latestMetric(metricList, t.id)} />
         ))}
@@ -242,7 +244,7 @@ export function Overview({ ticker, scope }: { ticker: string; scope: ReportScope
         </>
       )}
 
-      {market.data && !configured ? (
+      {market.data && !available ? (
         <Notice tone="warn">Giá và giao dịch khối ngoại cần API key DNSE (mục Cài đặt).</Notice>
       ) : (
         <div className="chart-grid">

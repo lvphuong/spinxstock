@@ -1,4 +1,5 @@
-"""``spinx-admin``: database migrations, accounts and device tokens. There is no web admin page.
+"""``spinx-admin``: database migrations, accounts, device tokens and the shared market data. There
+is no web admin page.
 
 On the VPS: ``docker compose exec api spinx-admin <command>``. Passwords are typed at a prompt or
 piped with ``--password-stdin``; they are never command-line arguments (those end up in the shell
@@ -30,11 +31,15 @@ from spinx_server.blobstore import LocalFsBlobStore
 from spinx_server.config import ServerSettings
 from spinx_server.db import (
     chunk_sets,
+    company_profiles,
     device_tokens,
     documents,
     fact_sets,
+    foreign_trading,
     login_attempts,
     make_engine,
+    market_conflicts,
+    price_bars,
     users,
 )
 from spinx_server.migrate import current_revision, head_revision, upgrade
@@ -397,11 +402,17 @@ async def cmd_stats(ctx: Context, engine: AsyncEngine) -> int:
         n_files = await count(select(func.count()).where(documents.c.file_uploaded_at.is_not(None)))
         n_fact_sets = await count(select(func.count()).select_from(fact_sets))
         n_chunk_sets = await count(select(func.count()).select_from(chunk_sets))
+        n_bars = await count(select(func.count()).select_from(price_bars))
+        n_foreign = await count(select(func.count()).select_from(foreign_trading))
+        n_profiles = await count(select(func.count()).select_from(company_profiles))
+        n_conflicts = await count(select(func.count()).select_from(market_conflicts))
     ctx.say(f"tài khoản:           {n_users} ({n_disabled} bị khoá)")
     ctx.say(f"phiên đang hoạt động: {n_tokens}")
     ctx.say(f"đăng nhập 24 giờ:    {n_ok} thành công, {n_failed} sai")
     ctx.say(f"tài liệu:            {n_docs} ({n_files} có file gốc)")
     ctx.say(f"bộ số liệu / chỉ mục: {n_fact_sets} / {n_chunk_sets}")
+    ctx.say(f"phiên giá / khối ngoại / hồ sơ: {n_bars} / {n_foreign} / {n_profiles}")
+    ctx.say(f"xung đột dữ liệu thị trường: {n_conflicts}")
     return 0
 
 
@@ -431,6 +442,98 @@ async def cmd_verify_blobs(ctx: Context, engine: AsyncEngine) -> int:
     ctx.say(f"Đã kiểm {len(shas)} file, {len(bad)} lỗi.")
     if bad:
         raise CliError(f"{len(bad)} file gốc bị thiếu hoặc không khớp mã băm")
+    return 0
+
+
+def _differences(existing: dict[str, Any], incoming: dict[str, Any]) -> str:
+    """``close 25000→25100, volume 100→120``: the values two uploads of a session disagree on."""
+    keys = [k for k in existing if k not in ("sources", "ticker", "date")]
+    parts = [
+        f"{k} {existing.get(k)}→{incoming.get(k)}"
+        for k in keys
+        if existing.get(k) != incoming.get(k)
+    ]
+    return ", ".join(parts) or "(chỉ khác nguồn)"
+
+
+async def cmd_market_conflicts(ctx: Context, engine: AsyncEngine) -> int:
+    """Sessions a member uploaded with other values than the stored (first) ones."""
+    query = (
+        select(market_conflicts, users.c.username)
+        .select_from(
+            market_conflicts.outerjoin(users, users.c.id == market_conflicts.c.contributed_by)
+        )
+        .order_by(market_conflicts.c.at.desc(), market_conflicts.c.id.desc())
+        .limit(ctx.args.limit)
+    )
+    if ctx.args.ticker:
+        query = query.where(market_conflicts.c.ticker == ctx.args.ticker.upper())
+    async with engine.connect() as conn:
+        rows = list(await conn.execute(query))
+    _table(
+        ctx,
+        ["lúc", "dữ liệu", "mã", "ngày", "nguồn", "người gửi", "khác (đang lưu→gửi lên)"],
+        [
+            [
+                _when(r.at),
+                r.dataset,
+                r.ticker,
+                r.date.isoformat(),
+                r.provider,
+                r.username,
+                _differences(r.existing, r.incoming),
+            ]
+            for r in rows
+        ],
+    )
+    if not rows:
+        ctx.say("Không có xung đột.")
+    return 0
+
+
+MARKET_DATASETS = {"eod": price_bars, "foreign": foreign_trading, "profile": company_profiles}
+
+
+async def cmd_market_purge(ctx: Context, engine: AsyncEngine) -> int:
+    """Delete a ticker's shared market data (e.g. after the provider corrected or adjusted its
+    history), so the next member who fetches it from the provider seeds it again."""
+    ticker = ctx.args.ticker.upper()
+    names = list(MARKET_DATASETS) if ctx.args.dataset == "all" else [ctx.args.dataset]
+    async with engine.begin() as conn:
+        counts: dict[str, int] = {}
+        for name in names:
+            table = MARKET_DATASETS[name]
+            if ctx.args.yes:
+                counts[name] = (
+                    await conn.execute(delete(table).where(table.c.ticker == ticker))
+                ).rowcount
+            else:
+                counts[name] = int(
+                    (
+                        await conn.execute(select(func.count()).where(table.c.ticker == ticker))
+                    ).scalar_one()
+                )
+        summary = ", ".join(f"{name}: {n}" for name, n in counts.items())
+        if not ctx.args.yes:
+            ctx.say(f"Sẽ xoá dữ liệu {ticker} ({summary}). Chạy lại với --yes để xoá.")
+            return 0
+        conflict_sets = [n for n in names if n != "profile"]
+        if conflict_sets:
+            await conn.execute(
+                delete(market_conflicts).where(
+                    market_conflicts.c.ticker == ticker,
+                    market_conflicts.c.dataset.in_(conflict_sets),
+                )
+            )
+        await audit(
+            conn,
+            "market.purge",
+            actor=CLI_ACTOR,
+            object_type="ticker",
+            object_id=ticker,
+            detail=counts,
+        )
+    ctx.say(f"Đã xoá dữ liệu thị trường của {ticker} ({summary}).")
     return 0
 
 
@@ -480,6 +583,17 @@ def build_parser() -> argparse.ArgumentParser:
     add("stats", "số liệu tổng quan", cmd_stats)
     p = add("verify-blobs", "kiểm tra file gốc của tài liệu (mã băm)", cmd_verify_blobs)
     p.add_argument("--quick", action="store_true", help="chỉ kiểm file có tồn tại")
+    p = add(
+        "market-conflicts",
+        "các phiên giá/khối ngoại thành viên gửi lên khác bản đang lưu",
+        cmd_market_conflicts,
+    )
+    p.add_argument("--ticker")
+    p.add_argument("--limit", type=int, default=50)
+    p = add("market-purge", "xoá dữ liệu thị trường của một mã trên máy chủ", cmd_market_purge)
+    p.add_argument("ticker")
+    p.add_argument("--dataset", choices=[*MARKET_DATASETS, "all"], default="all")
+    p.add_argument("--yes", action="store_true", help="xoá thật (mặc định chỉ đếm)")
     return parser
 
 

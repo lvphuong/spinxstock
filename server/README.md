@@ -9,12 +9,14 @@ Hiện có:
 - S2: đăng nhập bằng tài khoản admin cấp, device token, chống dò mật khẩu, `GET /meta`, admin CLI,
   migration Alembic, Docker Compose sau nginx của máy chủ.
 - S3: tài liệu và file gốc, fact set, chunk và vector, trang OCR.
+- S4: dữ liệu thị trường thành viên lấy bằng key DNSE (giá cuối ngày, khối ngoại, hồ sơ doanh
+  nghiệp), kèm bảng `market_conflicts`. Tắt bằng `SPINX_SERVER_SHARE_MARKET_DATA=false`.
 
-Thị trường, báo cáo và tìm kiếm đến ở S4–S6.
+Báo cáo và tìm kiếm đến ở S5–S6.
 
 ```
 server/
-  src/spinx_server/   app.py (FastAPI), api/ (meta, auth, documents), deps.py (giao thức, token,
+  src/spinx_server/   app.py (FastAPI), api/ (meta, auth, documents, market), deps.py (giao thức, token,
                       role), security.py (Argon2id, token), db.py (schema), blobstore.py (file
                       gốc), limits.py (giới hạn body), proxy.py (IP thật sau nginx),
                       admin_cli.py, migrations/
@@ -101,6 +103,8 @@ dòng lệnh. Mật khẩu cần ít nhất 12 ký tự. Mọi thay đổi đư�
 | `unlock-user TÊN` | xoá các lần đăng nhập sai, gỡ khoá tạm |
 | `list-users`, `list-tokens [TÊN] [--all]`, `stats` | xem tình hình |
 | `verify-blobs [--quick]` | file gốc của tài liệu còn đủ và đúng mã băm không (`--quick`: chỉ xem có file) |
+| `market-conflicts [--ticker MÃ] [--limit N]` | các phiên giá/khối ngoại thành viên gửi lên khác bản đang lưu, kèm trường khác nhau |
+| `market-purge MÃ [--dataset eod\|foreign\|profile\|all] [--yes]` | xoá dữ liệu thị trường của một mã (vd. khi nguồn sửa hoặc điều chỉnh lịch sử giá); không có `--yes` thì chỉ đếm |
 | `revoke-token ID` / `revoke-tokens TÊN` | thu hồi một phiên / mọi phiên của một người |
 | `check` | schema đã mới nhất chưa, bản pgvector, role đang kết nối |
 | `migrate` | đưa schema lên bản mới nhất. Cần role owner, nên chạy bằng `docker compose run --rm migrate` |

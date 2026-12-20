@@ -21,6 +21,7 @@ from pydantic import ConfigDict, Field, JsonValue, SecretStr
 from spinx_contracts.common import ContractModel, Sha256Hex, Ticker
 from spinx_contracts.documents import DocumentMeta
 from spinx_contracts.financials import FinancialFact
+from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 
 #: Version of the team server API. Every request except ``GET /meta`` sends it in
 #: :data:`PROTOCOL_HEADER`; the server refuses any other value.
@@ -35,6 +36,8 @@ MAX_FACTS = 20_000
 MAX_CHUNKS = 50_000
 MAX_VECTOR_DIM = 4_096
 MAX_OCR_PAGES_PER_REQUEST = 200
+MAX_MARKET_ROWS = 5_000  # sessions per upload (20 years of trading days)
+MAX_MARKET_DAYS = 3_700  # calendar days per read
 
 
 class TeamReply(ContractModel):
@@ -259,6 +262,62 @@ class PageSetDownload(TeamReply):
 
 
 # --------------------------------------------------------------------------------------------
+# Market data members fetched with their own provider key (DNSE): end-of-day prices, foreign
+# trading, company profiles. Sessions are final data and never change: per (ticker, provider,
+# date) the first upload wins, and a later one with other values is logged for the admin. A
+# profile changes over time: the most recently fetched one wins.
+# --------------------------------------------------------------------------------------------
+
+
+class MarketBarsUpload(ContractModel):
+    """``POST /market/{ticker}/eod``. Every bar is of this ticker and cites the provider it came
+    from (one ``ApiSource``). Sessions not final yet (before 15:30 Vietnam time) are skipped."""
+
+    bars: list[PriceBarEOD] = Field(min_length=1, max_length=MAX_MARKET_ROWS)
+
+
+class MarketBarsDownload(TeamReply):
+    """``GET /market/{ticker}/eod?provider=&start=&end=``: the sessions the server has, by date."""
+
+    bars: list[PriceBarEOD]
+
+
+class ForeignUpload(ContractModel):
+    """``POST /market/{ticker}/foreign``, with the same rules as :class:`MarketBarsUpload`."""
+
+    days: list[ForeignTradingDay] = Field(min_length=1, max_length=MAX_MARKET_ROWS)
+
+
+class ForeignDownload(TeamReply):
+    """``GET /market/{ticker}/foreign?provider=&start=&end=``."""
+
+    days: list[ForeignTradingDay]
+
+
+class MarketUploadResult(TeamReply):
+    accepted: int = Field(ge=0, description="Phiên mới được lưu.")
+    unchanged: int = Field(ge=0, description="Máy chủ đã có, cùng giá trị.")
+    conflicts: int = Field(
+        ge=0, description="Máy chủ đã có với giá trị khác: giữ bản đầu, ghi vào market_conflicts."
+    )
+    skipped: int = Field(ge=0, description="Phiên chưa chốt (trước 15:30 giờ Việt Nam).")
+
+
+class ProfileUpload(ContractModel):
+    """``PUT /market/{ticker}/profile``: replaces the stored profile when fetched later."""
+
+    profile: CompanyProfile
+    fetched_at: datetime = Field(description="Lúc lấy từ nhà cung cấp (có múi giờ).")
+
+
+class ProfileDownload(TeamReply):
+    """``GET /market/{ticker}/profile`` (404 when the server has none)."""
+
+    profile: CompanyProfile
+    fetched_at: datetime
+
+
+# --------------------------------------------------------------------------------------------
 # Sidecar ↔ app: the team server as the desktop app sees it. Login and logout go through the
 # Rust core only (it stores the token); the webview gets a TeamStatus, never the token.
 # --------------------------------------------------------------------------------------------
@@ -279,6 +338,13 @@ class TeamStatus(ContractModel):
     user: TeamUser | None = None
     upload_documents: bool = Field(
         description="Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp."
+    )
+    upload_market: bool = Field(
+        default=True, description="Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE của máy này."
+    )
+    market_shared: bool | None = Field(
+        default=None,
+        description="Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ.",
     )
     outbox_pending: int = Field(default=0, ge=0, description="Mục đang chờ tải lên.")
     outbox_failed: int = Field(default=0, ge=0, description="Mục máy chủ từ chối, cần xem lại.")
@@ -301,7 +367,10 @@ class TeamLoginResult(ContractModel):
 
 
 class TeamPreferences(ContractModel):
-    upload_documents: bool
+    """``PUT /v1/team/preferences``: a field left out (null) keeps its value."""
+
+    upload_documents: bool | None = None
+    upload_market: bool | None = None
 
 
 class TeamSyncResult(ContractModel):

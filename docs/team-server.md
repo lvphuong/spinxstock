@@ -371,8 +371,8 @@ trường `SPINX_*` không trùng với pydantic-settings.
 
   Báo cáo để S5.
 - **`[team]` không nằm trong `EDITABLE_SECTIONS`.** Đăng nhập/đăng xuất đặt `enabled` và
-  `server_url`; `/v1/team/preferences` đổi `upload_documents`. `upload_market` và
-  `auto_share_reports` chưa có, thêm cùng S4/S5.
+  `server_url`; `/v1/team/preferences` đổi `upload_documents` (từ S4 cả `upload_market`).
+  `auto_share_reports` để S5.
 - **File gốc chỉ tải khi cần**, không tải nền ngay sau đồng bộ. Hai đường:
   - nút "tải về" ở màn Tài liệu;
   - tự tải khi mở trang trích dẫn của tài liệu nhóm. Lệnh `document_page` của Rust vì thế chờ
@@ -398,6 +398,82 @@ trường `SPINX_*` không trùng với pydantic-settings.
   - Tải file gốc chạy được.
   - Máy chủ tắt thì badge chuyển "Mất kết nối"; đăng xuất vẫn được.
   - Đã đăng xuất thì không còn badge và cột Nguồn.
+- **Smoke test Docker** (`server/deploy/smoke_test.py`) chạy lại sau S3, đạt hết (2026-12-19).
+
+### Đã làm ở S4, và chỗ khác thiết kế ở trên
+
+- **API máy chủ** (`api/market.py`):
+
+  | Endpoint | Việc |
+  |---|---|
+  | `GET /market/{t}/eod?provider=&start=&end=` | các phiên đã có, theo ngày. Tối đa 3.700 ngày một lần đọc |
+  | `POST /market/{t}/eod` `{bars}` | tối đa 5.000 phiên; trả `accepted`, `unchanged`, `conflicts`, `skipped` |
+  | `GET` / `POST /market/{t}/foreign` | như trên, body `{days}` |
+  | `GET` / `PUT /market/{t}/profile` | `{profile, fetched_at}`; 404 khi chưa có |
+
+  Tham số là `start`/`end` (không phải `from`/`to` như bản thiết kế), cùng tên với API của sidecar.
+  Phản hồi **không** kèm "các khoảng ngày đã có": client dùng lại đúng quy tắc "đủ chưa" của cache
+  local (thiếu quá 15% số ngày giao dịch, hoặc phiên cuối cũ hơn 4 ngày), nên máy chủ không phải
+  ghi lại khoảng ngày mỗi lần tải lên.
+- **Khoá phiên là `(ticker, provider, date)`**; `provider` lấy từ `ApiSource` của phiên. Mỗi phiên
+  phải có đúng một nhà cung cấp làm nguồn. Client luôn hỏi theo nhà cung cấp của chính nó (`dnse`),
+  nên giá từ hai nguồn khác nhau (có thể một nguồn đã điều chỉnh, một nguồn chưa) không bao giờ bị
+  trộn.
+- **Phiên trùng:** so các giá trị số (open/high/low/close/volume…, khối ngoại: mua/bán/ròng/room),
+  không so thời điểm lấy trong nguồn và không phân biệt `25000` với `25000.00`.
+  - Giống nhau: `unchanged`, không ghi nhật ký audit.
+  - Khác nhau: giữ bản đầu, ghi `market_conflicts` (bản đang lưu, bản gửi lên, người gửi). Cùng một
+    giá trị khác chỉ ghi một lần.
+  - Xem bằng `spinx-admin market-conflicts`. Nếu DNSE điều chỉnh lại lịch sử giá (hiện DNSE không
+    nói giá có điều chỉnh hay không, `adjusted = null`), bảng này sẽ đầy lên; khi đó admin chạy
+    `spinx-admin market-purge MÃ --yes` để thành viên kế tiếp nạp lại từ DNSE.
+- **Phiên chưa chốt** (trước 15:30 giờ Việt Nam) bị bỏ qua và đếm vào `skipped`, không làm hỏng cả
+  request; client và máy chủ dùng chung `spinx_contracts.market.last_final_session`. Hàm này dùng
+  múi giờ cố định UTC+7 thay cho `ZoneInfo`, vì image `python:3.13-slim` không có tz database.
+- **Hồ sơ doanh nghiệp:** bản lấy gần nhất thắng (hồ sơ thay đổi theo thời gian, khác phiên giá).
+  `fetched_at` phải có múi giờ và không được ở tương lai quá 5 phút.
+- **Quyền:** ai đăng nhập cũng đọc được; chỉ `member`/`admin` tải lên. Khi
+  `SPINX_SERVER_SHARE_MARKET_DATA=false`, mọi route thị trường trả 403.
+- **Client:**
+  - `services/market.py` nhận thêm một `MarketBridge` (Protocol). `Runtime.market()` truyền
+    `team.market` khi đã đăng nhập, `None` khi chưa. Với `None`, mọi nhánh giữ nguyên như trước;
+    test bất biến trong `tests/test_team.py` gọi cả giá, khối ngoại, hồ sơ và watchlist khi chưa
+    đăng nhập.
+  - Thứ tự: cache local → máy chủ (chỉ phần cache thiếu) → DNSE (phần còn thiếu) → xếp vào outbox.
+    Dữ liệu từ máy chủ chỉ điền ngày local chưa có (`add_missing_prices`), không đè dữ liệu máy này
+    tự lấy.
+  - `refresh=true` nghĩa là "lấy từ DNSE", nên bỏ qua máy chủ. Riêng khi chưa có key DNSE, máy chủ
+    là nguồn duy nhất nên vẫn được hỏi.
+  - **Chưa có key DNSE mà đã đăng nhập:** trả những gì cache và máy chủ có, kể cả khi chưa đủ, thay
+    vì báo lỗi. Không có gì ở đâu cả thì vẫn báo lỗi "chưa có key" như cũ. `MarketStatus` có thêm
+    `team`; giao diện dùng `configured || team` để hiện giá, khối ngoại và hồ sơ.
+  - Outbox thêm loại `eod`, `foreign` (object `MÃ:từ:đến`) và `profile`. Lúc gửi, client đọc lại
+    cache local trong khoảng đó, gửi mỗi lần 1.000 phiên.
+  - Không xếp hàng khi: tắt `upload_market`, tài khoản `reader`, hoặc máy chủ đã tắt chia sẻ. Máy
+    chủ trả 403 thì bỏ mục đó; nếu không phải do tài khoản chỉ đọc thì coi như máy chủ đã tắt và bỏ
+    cả hàng đợi thị trường.
+  - Tắt `upload_market` cũng bỏ các mục thị trường đang chờ, vì lấy lại rẻ và người khác cũng đóng
+    góp được. Tài liệu đang chờ thì vẫn giữ như S3.
+  - Worker chỉ hẹn giờ theo các loại mục đang được phép gửi. Trước đây, khi tắt upload mà còn mục
+    chờ, worker thức dậy mỗi giây.
+  - `TeamService.refresh` đọc lại `/meta` mỗi lần kiểm tra (tối đa mỗi phút khi giao diện đang mở),
+    nên thấy được admin bật/tắt công tắc mà không cần đăng nhập lại.
+- **Hợp đồng:**
+  - `spinx_contracts/team.py`: `MarketBarsUpload`/`Download`, `ForeignUpload`/`Download`,
+    `ProfileUpload`/`Download`, `MarketUploadResult`.
+  - `TeamStatus` thêm `upload_market`, `market_shared`.
+  - `TeamPreferences` thành cập nhật từng phần: trường bỏ trống thì giữ nguyên.
+- **UI:** thẻ "Máy chủ nhóm" có công tắc thứ hai "Tự chia sẻ lên nhóm giá, khối ngoại và hồ sơ
+  doanh nghiệp…". Máy chủ đã tắt chia sẻ thì công tắc bị khoá, kèm một dòng giải thích. Watchlist
+  hiện thông báo khi giá đang lấy từ máy chủ nhóm.
+- **Đã thử bằng tay (2026-12-20):**
+  - Chạy máy chủ local và một sidecar không có key DNSE, đăng nhập bằng tài khoản `member`.
+  - Mở HPG thì có tên và sàn, giá đóng cửa phiên gần nhất, biểu đồ giá và biểu đồ khối ngoại, tất cả
+    lấy từ phần thành viên khác đã tải lên.
+  - Bật/tắt công tắc thị trường thì giá trị được ghi đúng vào `settings.toml`.
+- **Chưa chạy lại smoke test Docker:** cần build lại image, mà việc đó chờ người dùng cho phép.
+  Route thị trường đi qua `location /api/` của mẫu nginx, giới hạn body 5 MB. Client gửi mỗi lần
+  1.000 phiên, khoảng 0,5 MB.
 
 ## 8. Cấu trúc repo và triển khai
 
@@ -407,10 +483,11 @@ server/                     xem server/README.md
   pyproject.toml            spinx-server; phụ thuộc spinx-contracts (path)
   Dockerfile                build từ gốc repo
   src/spinx_server/         app, config, db, deps, security, audit, migrate, blobstore, limits, proxy
-    api/                    meta, auth, documents; (S4–S6) market, search, reports
+    api/                    meta, auth, documents, market; (S5–S6) search, reports
     migrations/             Alembic, nằm trong package để image chạy được `spinx-admin migrate`
     admin_cli.py            migrate, check, create-user, set-password, set-role, disable/enable,
-                            unlock-user, list-users, list/revoke-token(s), stats, verify-blobs
+                            unlock-user, list-users, list/revoke-token(s), stats, verify-blobs,
+                            market-conflicts, market-purge
     (S6) jobs/worker.py
   tests/                    pytest với PostgreSQL thật (deploy/docker-compose.test.yml)
   deploy/                   docker-compose.yml, nginx-spinx-server.conf, initdb/, .env.example,
@@ -436,8 +513,8 @@ Mỗi giai đoạn xong thì dừng chờ xác nhận. Không tự commit.
 | S0 | Thiết kế: ADR 0011, tài liệu này, cập nhật lộ trình |
 | S1 | (**xong**) Chuẩn bị ở client, **không đổi hành vi**: khung migration SQLite; `extractor_version`; làm giàu `Report`/`Citation`; tách `spinx-contracts`; sửa hai lỗi sẵn có: (a) nạp lại tài liệu để sót dòng `chunks_fts`, (b) `best_facts` so `doc_period` theo chuỗi (`"2025Q4" > "2025FY"`) |
 | S2 | (**xong**) Máy chủ khung: schema + Alembic, auth (Argon2id, device token, chống dò mật khẩu), `/meta`, admin CLI, Docker Compose (sau nginx của VPS từ S3), test với Postgres thật |
-| S3 | (**xong, chờ xác nhận**) Tài liệu / fact set / chunk / trang OCR qua API; client `team/` (client, service, sync, uploads); lệnh Rust login/logout; thẻ Cài đặt + badge + cột Nguồn |
-| S4 | Dữ liệu thị trường qua máy chủ (giá, khối ngoại, hồ sơ) + `market_conflicts` |
+| S3 | (**xong**) Tài liệu / fact set / chunk / trang OCR qua API; client `team/` (client, service, sync, uploads); lệnh Rust login/logout; thẻ Cài đặt + badge + cột Nguồn |
+| S4 | (**xong**) Dữ liệu thị trường qua máy chủ (giá, khối ngoại, hồ sơ) + `market_conflicts` |
 | S5 | Chia sẻ báo cáo + tab "Báo cáo nhóm" + mở trích dẫn từ máy chủ |
 | S6 | `/search` hybrid trên máy chủ, tuỳ chọn tìm toàn kho cho agent, worker nhúng tuỳ chọn |
 | S7 | Triển khai lên VPS: tài liệu triển khai, sao lưu/khôi phục thử, rà soát bảo mật, E2E hai máy |

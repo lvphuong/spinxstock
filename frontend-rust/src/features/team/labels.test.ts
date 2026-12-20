@@ -5,12 +5,14 @@ import { serverLabel } from "./labels";
 
 const status = (patch: Partial<TeamStatus>): TeamStatus => ({
   last_error: null,
+  market_shared: null,
   outbox_failed: 0,
   outbox_pending: 0,
   server_name: null,
   server_url: null,
   state: "online",
   upload_documents: true,
+  upload_market: true,
   user: null,
   ...patch,
 });

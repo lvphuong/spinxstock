@@ -190,3 +190,36 @@ async def test_missing_database_url_is_explained(monkeypatch: pytest.MonkeyPatch
     result = await run("stats")
     assert result.code == 1
     assert "SPINX_SERVER_DATABASE_URL" in result.err
+
+
+async def test_market_conflicts_and_purge(client: httpx.AsyncClient, engine: AsyncEngine) -> None:
+    from tests.test_market import EOD, PROFILE, bar, profile
+
+    await create("alice")
+    await create("bob")
+    alice = bearer(await token_for(client, "alice"))
+    bob = bearer(await token_for(client, "bob"))
+    await client.post(EOD, json={"bars": [bar()]}, headers=alice)
+    await client.post(EOD, json={"bars": [bar(close="25100")]}, headers=bob)
+    await client.put(PROFILE, json=profile(), headers=alice)
+
+    listed = await run("market-conflicts", "--ticker", "hpg")
+    assert listed.code == 0, listed.err
+    assert "close 25000→25100" in listed.out
+    assert "bob" in listed.out
+    assert "1 / 0 / 1" in (await run("stats")).out
+
+    dry = await run("market-purge", "HPG")
+    assert "eod: 1, foreign: 0, profile: 1" in dry.out
+    assert "--yes" in dry.out
+    assert (await run("market-conflicts")).out.count("HPG") == 1  # nothing deleted yet
+
+    purged = await run("market-purge", "HPG", "--dataset", "eod", "--yes")
+    assert purged.code == 0, purged.err
+    assert "Không có xung đột" in (await run("market-conflicts")).out
+    stats = (await run("stats")).out
+    assert "0 / 0 / 1" in stats
+    assert "xung đột dữ liệu thị trường: 0" in stats
+    async with engine.connect() as conn:
+        actions = (await conn.execute(select(audit_log.c.action))).scalars().all()
+    assert "market.purge" in actions

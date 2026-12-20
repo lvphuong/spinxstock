@@ -142,6 +142,13 @@ async def test_without_sign_in_nothing_touches_the_team_server(
     detail = (await client.get(f"/v1/documents/{doc_id}")).json()
     assert (detail["origin"], detail["has_original"]) == ("local", True)
     assert (await client.get("/v1/financials/ABC")).status_code == 200
+    # market data: cache, then the provider, as before (no team layer in between)
+    market = (await client.get("/v1/market/status")).json()
+    assert (market["configured"], market["team"]) == (True, False)
+    for path in ("/v1/market/ABC/prices", "/v1/market/ABC/foreign", "/v1/market/ABC/profile"):
+        assert (await client.get(path)).status_code == 200, path
+    assert {call[0] for call in runtime.market_provider.calls} == {"prices", "foreign"}
+    assert (await client.get("/v1/watchlist")).status_code == 200
 
     status = TeamStatus.model_validate((await client.get("/v1/team/status")).json())
     assert status.state == "off"

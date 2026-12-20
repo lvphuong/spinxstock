@@ -1815,11 +1815,18 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "team": {
+            "default": false,
+            "description": "Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ.",
+            "title": "Team",
+            "type": "boolean"
           }
         },
         "required": [
           "provider",
           "configured",
+          "team",
           "message"
         ],
         "title": "MarketStatus",
@@ -2841,15 +2848,31 @@
       },
       "TeamPreferences": {
         "additionalProperties": false,
+        "description": "``PUT /v1/team/preferences``: a field left out (null) keeps its value.",
         "properties": {
           "upload_documents": {
-            "title": "Upload Documents",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Documents"
+          },
+          "upload_market": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Market"
           }
         },
-        "required": [
-          "upload_documents"
-        ],
         "title": "TeamPreferences",
         "type": "object"
       },
@@ -2902,6 +2925,18 @@
             ],
             "title": "Last Error"
           },
+          "market_shared": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ.",
+            "title": "Market Shared"
+          },
           "outbox_failed": {
             "default": 0,
             "description": "Mục máy chủ từ chối, cần xem lại.",
@@ -2946,6 +2981,12 @@
             "title": "Upload Documents",
             "type": "boolean"
           },
+          "upload_market": {
+            "default": true,
+            "description": "Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE của máy này.",
+            "title": "Upload Market",
+            "type": "boolean"
+          },
           "user": {
             "anyOf": [
               {
@@ -2963,6 +3004,8 @@
           "server_name",
           "user",
           "upload_documents",
+          "upload_market",
+          "market_shared",
           "outbox_pending",
           "outbox_failed",
           "last_error"
@@ -5530,6 +5573,7 @@
     },
     "/v1/team/preferences": {
       "put": {
+        "description": "Upload switches. Documents queued while uploads are off wait for them to come back on;\nmarket data queued is dropped (it is cheap to fetch again, and others contribute it too).",
         "operationId": "team_preferences_v1_team_preferences_put",
         "parameters": [
           {

@@ -112,6 +112,10 @@ class TeamSettings(SettingsModel):
     upload_documents: bool = Field(
         default=True, description="Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp."
     )
+    upload_market: bool = Field(
+        default=True,
+        description="Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE (máy chủ có thể tắt).",
+    )
     sync_ttl_min: int = Field(
         default=10, ge=1, le=1_440, description="Không hỏi lại máy chủ về một mã trong khoảng này."
     )

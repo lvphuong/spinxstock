@@ -815,6 +815,10 @@ export interface MarketStatus {
   configured: boolean;
   message: string | null;
   provider: string;
+  /**
+   * Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ.
+   */
+  team: boolean;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -1274,6 +1278,10 @@ export interface TeamLoginResult {
 export interface TeamStatus {
   last_error: string | null;
   /**
+   * Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ.
+   */
+  market_shared: boolean | null;
+  /**
    * Mục máy chủ từ chối, cần xem lại.
    */
   outbox_failed: number;
@@ -1288,6 +1296,10 @@ export interface TeamStatus {
    * Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp.
    */
   upload_documents: boolean;
+  /**
+   * Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE của máy này.
+   */
+  upload_market: boolean;
   user: TeamUser | null;
 }
 /**
@@ -1301,11 +1313,14 @@ export interface TeamUser {
   username: string;
 }
 /**
+ * ``PUT /v1/team/preferences``: a field left out (null) keeps its value.
+ *
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "TeamPreferences".
  */
 export interface TeamPreferences {
-  upload_documents: boolean;
+  upload_documents?: boolean | null;
+  upload_market?: boolean | null;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema

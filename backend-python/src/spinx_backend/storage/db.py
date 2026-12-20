@@ -470,6 +470,18 @@ class Database:
                 [(b.ticker, b.date.isoformat(), b.model_dump_json()) for b in bars],
             )
 
+    def add_missing_prices(self, bars: list[PriceBarEOD]) -> int:
+        """Store bars for dates not cached yet (from the team server: what this machine fetched
+        itself stays). Returns how many were added."""
+        with self._tx() as conn:
+            return sum(
+                conn.execute(
+                    "INSERT OR IGNORE INTO price_bars (ticker, date, bar_json) VALUES (?, ?, ?)",
+                    (b.ticker, b.date.isoformat(), b.model_dump_json()),
+                ).rowcount
+                for b in bars
+            )
+
     def prices(self, ticker: str, start: dt.date, end: dt.date) -> list[PriceBarEOD]:
         rows = self._query(
             "SELECT bar_json FROM price_bars WHERE ticker = ? AND date BETWEEN ? AND ? "
@@ -491,6 +503,18 @@ class Database:
             conn.executemany(
                 "INSERT OR REPLACE INTO foreign_trading (ticker, date, row_json) VALUES (?, ?, ?)",
                 [(r.ticker, r.date.isoformat(), r.model_dump_json()) for r in rows],
+            )
+
+    def add_missing_foreign(self, rows: list[ForeignTradingDay]) -> int:
+        """Like :meth:`add_missing_prices`, for foreign trading."""
+        with self._tx() as conn:
+            return sum(
+                conn.execute(
+                    "INSERT OR IGNORE INTO foreign_trading (ticker, date, row_json) "
+                    "VALUES (?, ?, ?)",
+                    (r.ticker, r.date.isoformat(), r.model_dump_json()),
+                ).rowcount
+                for r in rows
             )
 
     def foreign(self, ticker: str, start: dt.date, end: dt.date) -> list[ForeignTradingDay]:

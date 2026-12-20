@@ -31,6 +31,7 @@ from spinx_backend.tasks.manager import TaskManager
 from spinx_backend.team.client import TeamClient
 from spinx_backend.team.service import TeamService
 from spinx_contracts.documents import DocumentMeta, DocumentType, IngestStatus
+from spinx_contracts.market import MarketStatus, last_final_session
 from spinx_contracts.team import (
     ChunkSetUpload,
     FactSetUpload,
@@ -363,3 +364,36 @@ async def test_team_pdf_page_downloads_original_and_ocr(
     missing = await b.client.get(f"/v1/documents/{doc_id}/pages/1")
     assert missing.status_code == 404
     assert missing.json()["code"] == "DATA_MISSING"
+
+
+async def test_market_data_reaches_a_member_without_a_key(
+    machines: Callable[[str], Machine],
+) -> None:
+    from tests.test_team_market import NoKeyProvider
+
+    a, b = machines("a"), machines("b")
+    await a.login("alice")
+    final = last_final_session(dt.datetime.now(dt.UTC))
+    window = {"start": (final - dt.timedelta(days=30)).isoformat(), "end": final.isoformat()}
+    prices_a = (await a.client.get("/v1/market/ABC/prices", params=window)).json()
+    foreign_a = (await a.client.get("/v1/market/ABC/foreign", params=window)).json()
+    profile_a = (await a.client.get("/v1/market/ABC/profile")).json()
+    assert prices_a
+    assert foreign_a
+    await until(lambda: _uploaded(a))
+
+    provider_b = NoKeyProvider()
+    b.runtime.market_provider = provider_b
+    await b.login("bob")
+    status = MarketStatus.model_validate((await b.client.get("/v1/market/status")).json())
+    assert (status.configured, status.team) == (False, True)
+    assert (await b.client.get("/v1/market/ABC/prices", params=window)).json() == prices_a
+    assert (await b.client.get("/v1/market/ABC/foreign", params=window)).json() == foreign_a
+    assert (await b.client.get("/v1/market/ABC/profile")).json() == profile_a
+    assert provider_b.calls == []
+
+    # a second upload of the same sessions is recognised as such
+    again = await a.team.client.put_market_eod(
+        "ABC", b.runtime.database().prices("ABC", final - dt.timedelta(days=30), final)
+    )
+    assert (again.accepted, again.unchanged, again.conflicts) == (0, len(prices_a), 0)

@@ -1771,11 +1771,17 @@
         },
         "provider": {
           "type": "string"
+        },
+        "team": {
+          "default": false,
+          "description": "Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ.",
+          "type": "boolean"
         }
       },
       "required": [
         "provider",
         "configured",
+        "team",
         "message"
       ],
       "title": "MarketStatus",
@@ -3247,14 +3253,31 @@
     },
     "TeamPreferences": {
       "additionalProperties": false,
+      "description": "``PUT /v1/team/preferences``: a field left out (null) keeps its value.",
       "properties": {
         "upload_documents": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "upload_market": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
-      "required": [
-        "upload_documents"
-      ],
       "title": "TeamPreferences",
       "type": "object"
     },
@@ -3306,6 +3329,18 @@
           ],
           "default": null
         },
+        "market_shared": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ."
+        },
         "outbox_failed": {
           "default": 0,
           "description": "Mục máy chủ từ chối, cần xem lại.",
@@ -3347,6 +3382,11 @@
           "description": "Tự tải lên tài liệu, số liệu, chỉ mục và trang OCR sau khi nạp.",
           "type": "boolean"
         },
+        "upload_market": {
+          "default": true,
+          "description": "Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE của máy này.",
+          "type": "boolean"
+        },
         "user": {
           "anyOf": [
             {
@@ -3365,6 +3405,8 @@
         "server_name",
         "user",
         "upload_documents",
+        "upload_market",
+        "market_shared",
         "outbox_pending",
         "outbox_failed",
         "last_error"

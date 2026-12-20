@@ -106,7 +106,8 @@ export function CompanyView() {
   const client = useQueryClient();
   const market = useMarketStatus();
   const watchlist = useWatchlist();
-  const profile = useProfile(ticker ?? "", Boolean(ticker) && market.data?.configured === true);
+  const marketAvailable = market.data?.configured === true || market.data?.team === true;
+  const profile = useProfile(ticker ?? "", Boolean(ticker) && marketAvailable);
   const add = useMutation({
     mutationFn: (t: string) => api.addToWatchlist(t),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.watchlist }),
@@ -144,7 +145,7 @@ export function CompanyView() {
             <div className="company-head__name">{name ?? <span className="muted">Chưa có hồ sơ doanh nghiệp</span>}</div>
             <div className="muted">
               {[exchange, profile.data?.industry, profile.data && REGIME_LABEL[profile.data.regime]].filter(Boolean).join(" · ") ||
-                (market.data?.configured ? "" : "Hồ sơ cần API key DNSE")}
+                (marketAvailable ? "" : "Hồ sơ cần API key DNSE")}
             </div>
             <TeamSyncNote ticker={ticker} />
           </div>

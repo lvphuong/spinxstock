@@ -13,6 +13,7 @@ outgoing call of the sidecar.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import socket
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -26,6 +27,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from spinx_backend import __version__
 from spinx_contracts.common import ErrorBody, ErrorCode
 from spinx_contracts.documents import DocumentMeta
+from spinx_contracts.market import ForeignTradingDay, PriceBarEOD
 from spinx_contracts.team import (
     CLIENT_VERSION_HEADER,
     PROTOCOL_HEADER,
@@ -37,11 +39,18 @@ from spinx_contracts.team import (
     DocumentUpload,
     FactSetDownload,
     FactSetUpload,
+    ForeignDownload,
+    ForeignUpload,
     LoginRequest,
     LoginResponse,
+    MarketBarsDownload,
+    MarketBarsUpload,
+    MarketUploadResult,
     OcrPage,
     PageSetDownload,
     PageSetUpload,
+    ProfileDownload,
+    ProfileUpload,
     PutResult,
     TeamDocument,
     TeamServerInfo,
@@ -377,6 +386,50 @@ class TeamClient:
             f"/documents/{sha256}/pages", PageSetDownload, {"start": start, "end": end}
         )
         return found.pages if found else []
+
+    # ------------------------------------------------------------------ market data
+
+    @staticmethod
+    def _window(provider: str, start: dt.date, end: dt.date) -> dict[str, str | int]:
+        return {"provider": provider, "start": start.isoformat(), "end": end.isoformat()}
+
+    async def market_eod(
+        self, ticker: str, provider: str, start: dt.date, end: dt.date
+    ) -> list[PriceBarEOD]:
+        response = await self._call(
+            "GET", f"/market/{ticker}/eod", params=self._window(provider, start, end)
+        )
+        return _parse(response, MarketBarsDownload).bars
+
+    async def put_market_eod(self, ticker: str, bars: list[PriceBarEOD]) -> MarketUploadResult:
+        body = MarketBarsUpload(bars=bars)
+        response = await self._call(
+            "POST", f"/market/{ticker}/eod", json=body.model_dump(mode="json")
+        )
+        return _parse(response, MarketUploadResult)
+
+    async def market_foreign(
+        self, ticker: str, provider: str, start: dt.date, end: dt.date
+    ) -> list[ForeignTradingDay]:
+        response = await self._call(
+            "GET", f"/market/{ticker}/foreign", params=self._window(provider, start, end)
+        )
+        return _parse(response, ForeignDownload).days
+
+    async def put_market_foreign(
+        self, ticker: str, days: list[ForeignTradingDay]
+    ) -> MarketUploadResult:
+        body = ForeignUpload(days=days)
+        response = await self._call(
+            "POST", f"/market/{ticker}/foreign", json=body.model_dump(mode="json")
+        )
+        return _parse(response, MarketUploadResult)
+
+    async def market_profile(self, ticker: str) -> ProfileDownload | None:
+        return await self._get_or_none(f"/market/{ticker}/profile", ProfileDownload)
+
+    async def put_market_profile(self, ticker: str, body: ProfileUpload) -> PutResult:
+        return await self._put_model(f"/market/{ticker}/profile", body)
 
 
 def _parse[M: BaseModel](response: httpx.Response, model: type[M]) -> M:

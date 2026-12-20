@@ -6,11 +6,11 @@ import { useState, type FormEvent } from "react";
 import { ErrorAlert, Loading, Notice } from "../../components/common";
 import { api, invalidateDocumentData, keys, useTeamStatus } from "../../ipc/api";
 import { inTauri, teamLogin, teamLogout } from "../../ipc/commands";
-import type { TeamStatus } from "../../ipc/generated/contracts";
+import type { TeamPreferences, TeamStatus } from "../../ipc/generated/contracts";
 import { serverLabel, TEAM_ROLE_LABEL, TEAM_STATE_LABEL } from "./labels";
 
 const INTRO =
-  "Tuỳ chọn: dùng chung tài liệu BCTC, số liệu đã bóc tách và chỉ mục tìm kiếm với nhóm. Không đăng nhập thì ứng dụng vẫn chạy bình thường trên máy này.";
+  "Tuỳ chọn: dùng chung tài liệu BCTC, số liệu đã bóc tách, chỉ mục tìm kiếm và dữ liệu giá với nhóm. Không đăng nhập thì ứng dụng vẫn chạy bình thường trên máy này.";
 
 function useApplyStatus() {
   const client = useQueryClient();
@@ -18,6 +18,8 @@ function useApplyStatus() {
     client.setQueryData(keys.teamStatus, status);
     // a new session may bring documents in for the tickers opened next
     client.removeQueries({ queryKey: ["team-sync"] });
+    // without a DNSE key, prices can come from the server: whether they can depends on the session
+    void client.invalidateQueries({ queryKey: keys.marketStatus });
   };
 }
 
@@ -85,7 +87,7 @@ function Session({ status }: { status: TeamStatus }) {
   const apply = useApplyStatus();
   const [queuedNote, setQueuedNote] = useState<string | null>(null);
   const preferences = useMutation({
-    mutationFn: (upload: boolean) => api.teamPreferences({ upload_documents: upload }),
+    mutationFn: (changes: TeamPreferences) => api.teamPreferences(changes),
     onSuccess: apply,
   });
   const refresh = () => void client.invalidateQueries({ queryKey: keys.teamStatus });
@@ -138,11 +140,21 @@ function Session({ status }: { status: TeamStatus }) {
           type="checkbox"
           checked={status.upload_documents}
           disabled={preferences.isPending}
-          onChange={(e) => preferences.mutate(e.target.checked)}
+          onChange={(e) => preferences.mutate({ upload_documents: e.target.checked })}
         />
         Tự chia sẻ lên nhóm tài liệu nạp trên máy này (file gốc, số liệu, chỉ mục, trang OCR)
       </label>
-      {reader && <p className="hint">Tài khoản chỉ đọc: máy chủ không nhận tài liệu tải lên từ tài khoản này.</p>}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={status.upload_market && status.market_shared !== false}
+          disabled={preferences.isPending || status.market_shared === false}
+          onChange={(e) => preferences.mutate({ upload_market: e.target.checked })}
+        />
+        Tự chia sẻ lên nhóm giá, khối ngoại và hồ sơ doanh nghiệp lấy bằng key DNSE của máy này
+      </label>
+      {status.market_shared === false && <p className="hint">Máy chủ đã tắt chia sẻ dữ liệu thị trường.</p>}
+      {reader && <p className="hint">Tài khoản chỉ đọc: máy chủ không nhận dữ liệu tải lên từ tài khoản này.</p>}
       <div className="toolbar">
         <div className="toolbar__right">
           <button

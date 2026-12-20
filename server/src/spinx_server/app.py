@@ -14,7 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from spinx_contracts.team import PROTOCOL_HEADER, TEAM_PROTOCOL
 from spinx_server import __version__
-from spinx_server.api import auth, documents, meta
+from spinx_server.api import auth, documents, market, meta
 from spinx_server.blobstore import LocalFsBlobStore
 from spinx_server.config import ServerSettings
 from spinx_server.db import make_engine
@@ -111,6 +111,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     app.include_router(meta.router, prefix="/api/v1")
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(documents.router, prefix="/api/v1")
+    app.include_router(market.router, prefix="/api/v1")
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz(engine: EngineDep) -> dict[str, str]:

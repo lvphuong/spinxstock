@@ -46,10 +46,19 @@ def _window(
 @router.get("/status", response_model=MarketStatus)
 async def market_status(runtime: RuntimeDep) -> MarketStatus:
     provider = runtime.provider()
+    team = runtime.team()
+    shared = team is not None and team.market.available
+    if provider.configured:
+        message = None
+    elif shared:
+        message = (
+            "Chưa nhập API key DNSE: giá, khối ngoại và hồ sơ lấy từ máy chủ nhóm "
+            "(những gì thành viên khác đã chia sẻ)."
+        )
+    else:
+        message = "Chưa nhập API key/secret DNSE trong Cài đặt."
     return MarketStatus(
-        provider=provider.name,
-        configured=provider.configured,
-        message=None if provider.configured else "Chưa nhập API key/secret DNSE trong Cài đặt.",
+        provider=provider.name, configured=provider.configured, team=shared, message=message
     )
 
 

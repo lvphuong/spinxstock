@@ -86,7 +86,12 @@ class Runtime:
         return self.market_provider
 
     def market(self) -> MarketService:
-        return MarketService(self.database(), self.provider())
+        """Cache-first market data; signed in to a team server, the server sits between the
+        cache and the provider (``team is None`` otherwise: exactly the local behaviour)."""
+        team = self.team()
+        return MarketService(
+            self.database(), self.provider(), team=team.market if team is not None else None
+        )
 
     def llm(self, provider: str) -> LLMProvider:
         if provider not in self.llm_providers:

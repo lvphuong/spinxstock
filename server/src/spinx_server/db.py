@@ -6,6 +6,10 @@ two agree. Only parameterised Core statements touch the database.
 Roles: the API connects as ``spinx_app`` (read/write rows, nothing else); migrations run as
 ``spinx_owner``, which owns the tables. ``spinx_app`` may not change or delete ``audit_log`` rows.
 
+Market data members fetched with their own provider key is keyed by (ticker, provider, date):
+the first upload of a session wins, a later one with other values goes to ``market_conflicts``.
+A company profile is kept per ticker, the most recently fetched one.
+
 Documents are keyed by the SHA-256 of their file. What members derive from a document is stored
 per producing code version: a fact set per ``extractor_version``, one chunk set (the highest
 ``chunker_version`` wins) with vectors per embedding model, OCR pages per engine. Nothing is
@@ -21,6 +25,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     ForeignKey,
     ForeignKeyConstraint,
     Identity,
@@ -284,6 +289,72 @@ document_pages = Table(
     Column("data", JSONB(), nullable=False),  # the client's page-cache JSON, opaque here
     _uploader(),
     _tstz("uploaded_at", nullable=False, now=True),
+)
+
+
+def _contributor() -> Column[object]:
+    return Column("contributed_by", UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+
+
+price_bars = Table(
+    "price_bars",
+    metadata,
+    Column("ticker", Text(), primary_key=True),
+    Column("provider", Text(), primary_key=True),
+    Column("date", Date(), primary_key=True),
+    Column("open", Numeric(), nullable=False),
+    Column("high", Numeric(), nullable=False),
+    Column("low", Numeric(), nullable=False),
+    Column("close", Numeric(), nullable=False),
+    Column("volume", BigInteger(), nullable=False),
+    Column("row", JSONB(), nullable=False),  # PriceBarEOD, with the provider's ApiSource
+    _contributor(),
+    _tstz("uploaded_at", nullable=False, now=True),
+)
+
+foreign_trading = Table(
+    "foreign_trading",
+    metadata,
+    Column("ticker", Text(), primary_key=True),
+    Column("provider", Text(), primary_key=True),
+    Column("date", Date(), primary_key=True),
+    Column("buy_volume", BigInteger(), nullable=False),
+    Column("sell_volume", BigInteger(), nullable=False),
+    Column("net_volume", BigInteger(), nullable=False),
+    Column("net_value", Numeric()),
+    Column("row", JSONB(), nullable=False),  # ForeignTradingDay
+    _contributor(),
+    _tstz("uploaded_at", nullable=False, now=True),
+)
+
+company_profiles = Table(
+    "company_profiles",
+    metadata,
+    Column("ticker", Text(), primary_key=True),
+    Column("profile", JSONB(), nullable=False),  # CompanyProfile
+    _tstz("fetched_at", nullable=False),
+    _contributor(),
+    _tstz("uploaded_at", nullable=False, now=True),
+)
+
+market_conflicts = Table(
+    "market_conflicts",
+    metadata,
+    Column("id", BigInteger(), Identity(), primary_key=True),
+    Column("dataset", Text(), nullable=False),  # eod | foreign
+    Column("ticker", Text(), nullable=False),
+    Column("provider", Text(), nullable=False),
+    Column("date", Date(), nullable=False),
+    Column("existing", JSONB(), nullable=False),
+    Column("incoming", JSONB(), nullable=False),
+    Column("incoming_sha256", Text(), nullable=False),  # one row per distinct differing value
+    _contributor(),
+    _tstz("at", nullable=False, now=True),
+    CheckConstraint("dataset IN ('eod', 'foreign')", name="market_conflicts_dataset_check"),
+    UniqueConstraint(
+        "dataset", "ticker", "provider", "date", "incoming_sha256", name="uq_market_conflicts_value"
+    ),
+    Index("ix_market_conflicts_at", "at"),
 )
 
 

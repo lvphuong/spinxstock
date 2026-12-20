@@ -7,6 +7,8 @@ the first one nor trusts the first one's check times.
 from __future__ import annotations
 
 import datetime as dt
+import json
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -17,6 +19,13 @@ MAX_ERROR_CHARS = 500
 
 class OutboxKind(StrEnum):
     DOCUMENT = "document"  # a document with its file, facts, chunks, vectors and OCR pages
+    # market data fetched from the provider; object_id "TICKER:start:end" (profile: "TICKER")
+    EOD = "eod"
+    FOREIGN = "foreign"
+    PROFILE = "profile"
+
+
+MARKET_KINDS = frozenset({OutboxKind.EOD, OutboxKind.FOREIGN, OutboxKind.PROFILE})
 
 
 class OutboxState(StrEnum):
@@ -56,25 +65,48 @@ class TeamStore:
                 ).rowcount
         return added
 
-    def due(self, limit: int = 20, now: dt.datetime | None = None) -> list[OutboxItem]:
+    @staticmethod
+    def _kinds(kinds: Collection[OutboxKind] | None) -> str:
+        """The kinds to match (None: all), as one JSON parameter for ``json_each``."""
+        chosen = OutboxKind if kinds is None else kinds
+        return json.dumps(sorted(k.value for k in chosen))
+
+    def due(
+        self,
+        limit: int = 20,
+        now: dt.datetime | None = None,
+        kinds: Collection[OutboxKind] | None = None,
+    ) -> list[OutboxItem]:
         rows = self._db.query(
             "SELECT id, kind, object_id, attempts FROM team_outbox WHERE server_url = ? "
-            "AND state = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at, id LIMIT ?",
-            (self.server_url, (now or _now()).isoformat(), limit),
+            "AND state = 'pending' AND next_attempt_at <= ? "
+            "AND kind IN (SELECT value FROM json_each(?)) "
+            "ORDER BY next_attempt_at, id LIMIT ?",
+            (self.server_url, (now or _now()).isoformat(), self._kinds(kinds), limit),
         )
         return [
             OutboxItem(int(r["id"]), OutboxKind(r["kind"]), str(r["object_id"]), int(r["attempts"]))
             for r in rows
         ]
 
-    def next_due_at(self) -> dt.datetime | None:
+    def next_due_at(self, kinds: Collection[OutboxKind] | None = None) -> dt.datetime | None:
         rows = self._db.query(
             "SELECT MIN(next_attempt_at) AS at FROM team_outbox "
-            "WHERE server_url = ? AND state = 'pending'",
-            (self.server_url,),
+            "WHERE server_url = ? AND state = 'pending' "
+            "AND kind IN (SELECT value FROM json_each(?))",
+            (self.server_url, self._kinds(kinds)),
         )
         at = rows[0]["at"]
         return dt.datetime.fromisoformat(at) if at else None
+
+    def drop(self, kinds: Collection[OutboxKind]) -> int:
+        """Forget queued items of these kinds (pending or failed). Returns how many."""
+        with self._db.transaction() as conn:
+            return conn.execute(
+                "DELETE FROM team_outbox WHERE server_url = ? "
+                "AND kind IN (SELECT value FROM json_each(?))",
+                (self.server_url, self._kinds(kinds)),
+            ).rowcount
 
     def done(self, item_id: int) -> None:
         with self._db.transaction() as conn:

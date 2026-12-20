@@ -106,6 +106,8 @@ export function WatchlistView() {
   const client = useQueryClient();
   const watchlist = useWatchlist();
   const market = useMarketStatus();
+  // no DNSE key and no team server sharing market data: nothing to refresh from
+  const marketOff = market.data !== undefined && !market.data.configured && !market.data.team;
   const [ticker, setTicker] = useState("");
 
   const add = useMutation({
@@ -156,14 +158,17 @@ export function WatchlistView() {
           type="button"
           className="button"
           onClick={() => refresh.mutate()}
-          disabled={!ready || refresh.isPending || items.length === 0 || market.data?.configured === false}
-          title={market.data?.configured === false ? "Cần API key DNSE" : "Lấy hồ sơ và giá đóng cửa mới nhất"}
+          disabled={!ready || refresh.isPending || items.length === 0 || marketOff}
+          title={marketOff ? "Cần API key DNSE" : "Lấy hồ sơ và giá đóng cửa mới nhất"}
         >
           {refresh.isPending ? "Đang cập nhật…" : "Cập nhật giá"}
         </button>
       </header>
 
-      {market.data && !market.data.configured && (
+      {market.data && !market.data.configured && market.data.team && (
+        <Notice>{market.data.message}</Notice>
+      )}
+      {marketOff && (
         <Notice tone="warn">
           Chưa có API key DNSE nên chưa lấy được giá và hồ sơ doanh nghiệp. Chỉ số định giá (P/E, P/B) sẽ là
           “Chưa có dữ liệu”. Nhập key ở mục <strong>Cài đặt</strong>.

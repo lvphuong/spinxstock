@@ -13,6 +13,9 @@ skipped when the server already has it:
 Nothing is queued unless the user signed in and left ``upload_documents`` on; documents copied
 from the server are never sent back. A server that does not answer keeps the item for later
 (backing off up to an hour); a refusal marks it failed until the user retries.
+
+Market data fetched from the provider goes through the same queue (:mod:`.market`), under
+``upload_market``; a server that refuses it (switched off, or a read-only account) drops it.
 """
 
 from __future__ import annotations
@@ -32,7 +35,8 @@ from spinx_backend.team.client import (
     TeamRejectedError,
     TeamUnavailableError,
 )
-from spinx_backend.team.store import OutboxKind
+from spinx_backend.team.market import upload_market_item
+from spinx_backend.team.store import MARKET_KINDS, OutboxKind
 from spinx_contracts.documents import DocumentOrigin
 from spinx_contracts.team import (
     MAX_CHUNKS,
@@ -45,6 +49,7 @@ from spinx_contracts.team import (
     PageSetUpload,
     TeamChunk,
     TeamDocument,
+    TeamRole,
     VectorItem,
     VectorSetUpload,
     chunk_set_digest,
@@ -88,8 +93,19 @@ async def run_outbox(service: TeamService) -> None:
         await service.wait_for_work(_idle_seconds(service))
 
 
+def allowed_kinds(service: TeamService) -> frozenset[OutboxKind]:
+    """What the user's switches (and the server) let through now; the rest stays queued."""
+    kinds: set[OutboxKind] = set()
+    if service.settings.upload_documents:
+        kinds.add(OutboxKind.DOCUMENT)
+    if service.settings.upload_market and service.market_shared is not False:
+        kinds |= MARKET_KINDS
+    return frozenset(kinds)
+
+
 def _idle_seconds(service: TeamService) -> float:
-    due = service.store.next_due_at()
+    kinds = allowed_kinds(service)
+    due = service.store.next_due_at(kinds) if kinds else None
     if due is None:
         return IDLE_S
     return min(max((due - dt.datetime.now(dt.UTC)).total_seconds(), 1.0), IDLE_S)
@@ -98,12 +114,15 @@ def _idle_seconds(service: TeamService) -> float:
 async def process_due(service: TeamService) -> int:
     """Send what is due; returns how many items were sent."""
     sent = 0
-    if not service.settings.upload_documents or not service.usable:
+    kinds = allowed_kinds(service)
+    if not kinds or not service.usable:
         return sent
-    for item in service.store.due():
+    for item in service.store.due(kinds=kinds):
         try:
             if item.kind is OutboxKind.DOCUMENT:
                 await upload_document(service, item.object_id)
+            else:
+                await upload_market_item(service, item)
         except TeamUnavailableError as exc:
             service.note(exc)
             service.store.retry_later(item.id, exc.message, backoff(item.attempts))
@@ -115,12 +134,21 @@ async def process_due(service: TeamService) -> int:
             if exc.retryable:
                 service.store.retry_later(item.id, exc.message, backoff(item.attempts))
                 return sent
+            if item.kind in MARKET_KINDS and exc.status == 403:
+                service.store.done(item.id)  # switched off, or a read-only account: not needed
+                if service.user is None or service.user.role is not TeamRole.READER:
+                    service.market.switched_off()
+                continue
             detail = f" ({exc.detail})" if exc.detail else ""
             service.store.fail(item.id, exc.message + detail)
-            log.warning("team_upload_refused", document_id=item.object_id, error=exc.message)
+            log.warning(
+                "team_upload_refused", kind=item.kind, object_id=item.object_id, error=exc.message
+            )
         except (OSError, ValueError) as exc:  # local file gone or unreadable
             service.store.fail(item.id, f"Lỗi trên máy: {exc}")
-            log.warning("team_upload_local_error", document_id=item.object_id, error=str(exc))
+            log.warning(
+                "team_upload_local_error", kind=item.kind, object_id=item.object_id, error=str(exc)
+            )
         else:
             service.store.done(item.id)
             service.note_ok()

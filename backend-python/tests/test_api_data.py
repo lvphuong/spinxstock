@@ -162,6 +162,7 @@ async def test_market_endpoints_need_a_key(client: httpx.AsyncClient) -> None:
     assert status == {
         "provider": "dnse",
         "configured": False,
+        "team": False,
         "message": "Chưa nhập API key/secret DNSE trong Cài đặt.",
     }
     response = await client.get("/v1/market/HPG/prices")

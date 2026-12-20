@@ -19,7 +19,7 @@ from spinx_backend.errors import ApiError
 from spinx_backend.runtime import Runtime
 from spinx_backend.team.client import TeamError
 from spinx_backend.team.service import TeamService, api_error, login, logout, off_status
-from spinx_backend.team.store import OutboxKind
+from spinx_backend.team.store import MARKET_KINDS, OutboxKind
 from spinx_backend.team.sync import ensure_ticker
 from spinx_contracts.common import ErrorCode, Sha256Hex, Ticker
 from spinx_contracts.documents import DocumentDetail, DocumentOrigin
@@ -75,16 +75,20 @@ async def team_logout(runtime: RuntimeDep) -> TeamStatus:
 
 @router.put("/preferences", response_model=TeamStatus)
 async def team_preferences(body: TeamPreferences, runtime: RuntimeDep) -> TeamStatus:
-    team_settings = runtime.settings.team.model_copy(
-        update={"upload_documents": body.upload_documents}
-    )
+    """Upload switches. Documents queued while uploads are off wait for them to come back on;
+    market data queued is dropped (it is cheap to fetch again, and others contribute it too)."""
+    changes = body.model_dump(exclude_none=True)
+    team_settings = runtime.settings.team.model_copy(update=changes)
     try:
         runtime.save_team_settings(team_settings)
     except SettingsFileError as exc:
         raise ApiError(422, ErrorCode.VALIDATION_ERROR, str(exc)) from exc
     team = runtime.team()
-    if team is not None and body.upload_documents:
-        team.wake()
+    if team is not None:
+        if body.upload_market is False:
+            team.store.drop(MARKET_KINDS)
+        if any(changes.values()):
+            team.wake()
     return await _status(runtime)
 
 

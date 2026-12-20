@@ -29,6 +29,7 @@ from spinx_backend.team.client import (
     device_name,
     normalize_server_url,
 )
+from spinx_backend.team.market import TeamMarket
 from spinx_backend.team.store import TeamStore
 from spinx_backend.team.sync import download_original
 from spinx_backend.team.uploads import run_outbox
@@ -37,6 +38,7 @@ from spinx_contracts.team import (
     LoginRequest,
     TeamLoginRequest,
     TeamLoginResult,
+    TeamServerInfo,
     TeamState,
     TeamStatus,
     TeamUser,
@@ -67,6 +69,9 @@ class TeamService:
         self.state = TeamState.ONLINE  # until a call says otherwise
         self.user: TeamUser | None = None
         self.server_name: str | None = None
+        #: The server's market-data switch (``/meta``); None until it answered.
+        self.market_shared: bool | None = None
+        self.market = TeamMarket(self)
         self.last_error: str | None = None
         self._checked_at: float | None = None
         self._wake = asyncio.Event()
@@ -110,19 +115,20 @@ class TeamService:
             return
         self._checked_at = now
         try:
-            if self.server_name is None:
-                info = await self.client.meta()
-                check_compatible(info)
-                self.server_name = info.name
+            info = await self.client.meta()  # public and small: also picks up a changed switch
+            check_compatible(info)
+            self.server_name = info.name
+            self.market_shared = info.features.share_market_data
             self.user = (await self.client.me()).user
         except TeamError as exc:
             self.note(exc)
         else:
             self.note_ok()
 
-    def mark_checked(self, user: TeamUser, server_name: str) -> None:
+    def mark_checked(self, user: TeamUser, info: TeamServerInfo) -> None:
         self.user = user
-        self.server_name = server_name
+        self.server_name = info.name
+        self.market_shared = info.features.share_market_data
         self._checked_at = time.monotonic()
         self.note_ok()
 
@@ -135,6 +141,8 @@ class TeamService:
             server_name=self.server_name,
             user=self.user,
             upload_documents=self.settings.upload_documents,
+            upload_market=self.settings.upload_market,
+            market_shared=self.market_shared,
             outbox_pending=pending,
             outbox_failed=failed,
             last_error=self.last_error or (self.store.last_failure() if failed else None),
@@ -188,6 +196,7 @@ def off_status(settings: TeamSettings) -> TeamStatus:
         state=TeamState.OFF,
         server_url=settings.server_url or None,
         upload_documents=settings.upload_documents,
+        upload_market=settings.upload_market,
     )
 
 
@@ -239,7 +248,7 @@ async def login(runtime: Runtime, body: TeamLoginRequest) -> TeamLoginResult:
         except TeamError as exc:
             raise api_error(exc) from exc
     service = await runtime.start_team_session(server_url, SecretStr(reply.token))
-    service.mark_checked(reply.user, info.name)
+    service.mark_checked(reply.user, info)
     log.info("team_signed_in", server=server_url, user=reply.user.username)
     return TeamLoginResult(token=reply.token, status=await service.status())
 
