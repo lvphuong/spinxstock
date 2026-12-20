@@ -19,16 +19,22 @@ import secrets
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from spinx_contracts.common import ApiSource, Exchange
+from spinx_contracts.market import CompanyProfile, PriceBarEOD, last_final_session
 from spinx_contracts.team import (
     CLIENT_VERSION_HEADER,
     PROTOCOL_HEADER,
     LoginResponse,
+    MarketBarsDownload,
+    MarketUploadResult,
+    ProfileDownload,
     TeamDocument,
     TeamServerInfo,
     TeamSession,
@@ -77,6 +83,16 @@ def wait_for(client: httpx.Client, url: str, timeout_s: float = 90) -> None:
         if time.monotonic() > deadline:
             raise SystemExit(f"FAILED: {url} did not answer in {timeout_s:.0f} s")
         time.sleep(1)
+
+
+def bar(day: date, close: str) -> dict[str, Any]:
+    fetched = datetime.now(UTC)
+    source = ApiSource(provider="dnse", dataset="price/ohlc", upstream="KRX", fetched_at=fetched)
+    value = Decimal(close)
+    return PriceBarEOD(
+        ticker="SMK", date=day, open=value, high=value, low=value, close=value,
+        volume=1_000, adjusted=None, sources=[source],
+    ).model_dump(mode="json")  # fmt: skip
 
 
 def nginx(ip: str = CLIENT_IP) -> dict[str, str]:
@@ -151,6 +167,40 @@ def run_checks(base: str, port: int) -> None:
         )
         expect(doc.has_file and doc.uploaded_by == "smoke", "document listed with its file")
 
+        step("market data (needs the image's clock and Vietnam session rule)")
+        final = last_final_session(datetime.now(UTC))
+        day, tomorrow = final - timedelta(days=7), final + timedelta(days=1)
+        eod = "/api/v1/market/SMK/eod"
+        first = client.post(
+            eod, json={"bars": [bar(day, "25000"), bar(tomorrow, "1")]}, headers=auth
+        )
+        result = MarketUploadResult.model_validate(first.json())
+        expect(
+            (result.accepted, result.skipped) == (1, 1),
+            f"EOD stored, unfinished session skipped ({result})",
+        )
+        again = client.post(eod, json={"bars": [bar(day, "25100")]}, headers=auth)
+        result = MarketUploadResult.model_validate(again.json())
+        expect(result.conflicts == 1, "a different value for the same session is logged")
+        window = {"provider": "dnse", "start": day.isoformat(), "end": final.isoformat()}
+        bars = MarketBarsDownload.model_validate(
+            client.get(eod, params=window, headers=auth).json()
+        )
+        expect([b.close for b in bars.bars] == [Decimal(25000)], "the first value stays")
+        fetched = datetime.now(UTC)
+        company = CompanyProfile(
+            ticker="SMK", name_vi="CTCP Smoke", exchange=Exchange.HOSE,
+            sources=[ApiSource(provider="dnse", dataset="profile", fetched_at=fetched)],
+        )  # fmt: skip
+        body = {"profile": company.model_dump(mode="json"), "fetched_at": fetched.isoformat()}
+        put = client.put("/api/v1/market/SMK/profile", json=body, headers=auth)
+        expect(put.status_code == 201, f"profile stored ({put.status_code})")
+        got = client.get("/api/v1/market/SMK/profile", headers=auth)
+        expect(
+            ProfileDownload.model_validate(got.json()).profile.name_vi == "CTCP Smoke",
+            "profile read back",
+        )
+
         expect(client.post("/api/v1/auth/logout", headers=auth).status_code == 204, "logout")
         expect(client.get("/api/v1/me", headers=auth).status_code == 401, "token revoked")
 
@@ -160,6 +210,8 @@ def run_checks(base: str, port: int) -> None:
     expect("LỖI" not in check, "schema at head, pgvector recent enough")
     blobs = compose("exec", "-T", "api", "spinx-admin", "verify-blobs", check=False)
     expect("1 file, 0 lỗi" in blobs, "verify-blobs")
+    conflicts = compose("exec", "-T", "api", "spinx-admin", "market-conflicts", "--ticker", "SMK")
+    expect("close 25000→25100" in conflicts, "market-conflicts shows the difference")
     denied = compose_run(
         "exec", "-T", "db", "psql", "-U", "spinx_app", "-d", "spinx", "-c", "DELETE FROM audit_log"
     )
@@ -177,6 +229,9 @@ def run_checks(base: str, port: int) -> None:
         "auth.login_failed",
         "document.create",
         "document.file",
+        "market.eod",
+        "market.eod",
+        "market.profile",
         "auth.logout",
     ]
     expect(actions == expected, f"audit log {actions}")

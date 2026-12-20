@@ -471,9 +471,11 @@ trường `SPINX_*` không trùng với pydantic-settings.
   - Mở HPG thì có tên và sàn, giá đóng cửa phiên gần nhất, biểu đồ giá và biểu đồ khối ngoại, tất cả
     lấy từ phần thành viên khác đã tải lên.
   - Bật/tắt công tắc thị trường thì giá trị được ghi đúng vào `settings.toml`.
-- **Chưa chạy lại smoke test Docker:** cần build lại image, mà việc đó chờ người dùng cho phép.
-  Route thị trường đi qua `location /api/` của mẫu nginx, giới hạn body 5 MB. Client gửi mỗi lần
-  1.000 phiên, khoảng 0,5 MB.
+- **Smoke test Docker** chạy lại sau S4, đạt hết (2026-12-20). Có thêm bước thị trường chạy trong
+  image thật: lưu một phiên giá, bỏ qua phiên chưa chốt, ghi xung đột khi gửi lại giá khác, đọc lại
+  hồ sơ, `spinx-admin market-conflicts`, nhật ký audit `market.*`. Route thị trường đi qua
+  `location /api/` của mẫu nginx, giới hạn body 5 MB; client gửi mỗi lần 1.000 phiên, khoảng
+  0,5 MB.
 
 ## 8. Cấu trúc repo và triển khai
 
