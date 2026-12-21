@@ -3,6 +3,9 @@
 ``login`` and ``logout`` are for the Rust core only: it is not on the webview's route list, it
 passes the password through and stores the token it gets back. The other routes are for the
 webview. Without a sign-in they answer from local state and never call the server.
+
+Reports: ``/reports`` lists and opens what members shared; ``/reports/{id}/share`` shares one of
+this machine's reports, says where it stands, and withdraws it.
 """
 
 from __future__ import annotations
@@ -17,17 +20,21 @@ from spinx_backend.api.documents import document_detail
 from spinx_backend.config import SettingsFileError
 from spinx_backend.errors import ApiError
 from spinx_backend.runtime import Runtime
+from spinx_backend.team import reports
 from spinx_backend.team.client import TeamError
 from spinx_backend.team.service import TeamService, api_error, login, logout, off_status
 from spinx_backend.team.store import MARKET_KINDS, OutboxKind
 from spinx_backend.team.sync import ensure_ticker
 from spinx_contracts.common import ErrorCode, Sha256Hex, Ticker
 from spinx_contracts.documents import DocumentDetail, DocumentOrigin
+from spinx_contracts.report import Report, ReportId
 from spinx_contracts.team import (
+    ReportShareStatus,
     TeamLoginRequest,
     TeamLoginResult,
     TeamPreferences,
     TeamQueued,
+    TeamReportListing,
     TeamState,
     TeamStatus,
     TeamSyncResult,
@@ -137,3 +144,50 @@ async def team_fetch_original(
     except TeamError as exc:
         raise api_error(exc) from exc
     return document_detail(runtime, document_id)
+
+
+# ---------------------------------------------------------------------- reports
+
+ReportIdPath = Annotated[ReportId, PathParam()]
+
+
+@router.get("/reports", response_model=TeamReportListing)
+async def team_reports(
+    runtime: RuntimeDep,
+    ticker: Annotated[Ticker | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+) -> TeamReportListing:
+    """What members shared, or those with every word of ``q``. Not signed in: nothing (the app
+    shows no team reports then)."""
+    team = runtime.team()
+    if team is None:
+        return TeamReportListing(state=TeamState.OFF, reports=[])
+    return await reports.team_reports(team, ticker, q)
+
+
+@router.get("/reports/{report_id}", response_model=Report)
+async def team_report(report_id: ReportIdPath, runtime: RuntimeDep) -> Report:
+    """A shared report, kept on this machine to read offline, with the documents it cites."""
+    return await reports.open_team_report(_session(runtime), report_id)
+
+
+@router.get("/reports/{report_id}/share", response_model=ReportShareStatus)
+async def report_share_status(report_id: ReportIdPath, runtime: RuntimeDep) -> ReportShareStatus:
+    return reports.share_status(_session(runtime), report_id)
+
+
+@router.post("/reports/{report_id}/share", response_model=ReportShareStatus)
+async def share_report(report_id: ReportIdPath, runtime: RuntimeDep) -> ReportShareStatus:
+    """Queue one of this machine's reports, after the documents it cites (or retry it)."""
+    return reports.share(_session(runtime), report_id)
+
+
+@router.delete("/reports/{report_id}/share", response_model=ReportShareStatus)
+async def withdraw_report(report_id: ReportIdPath, runtime: RuntimeDep) -> ReportShareStatus:
+    """Cancel a queued share, or withdraw the report from the server (author or admin)."""
+    team = _session(runtime)
+    try:
+        return await reports.withdraw(team, report_id)
+    except TeamError as exc:
+        team.note(exc)
+        raise api_error(exc) from exc

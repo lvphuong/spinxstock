@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,15 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from spinx_backend.agent.citations import CitationRegistry
+from spinx_backend.agent.tools import (
+    TOOLS,
+    TeamSearchInput,
+    ToolContext,
+    ToolOutput,
+    enabled_tools,
+    run_tool,
+)
 from spinx_backend.runtime import Runtime
 from spinx_backend.team.client import (
     CircuitBreaker,
@@ -35,7 +45,7 @@ from spinx_contracts.team import (
     TeamSyncResult,
     chunk_set_digest,
 )
-from tests.fakes import ScriptedLLM, text_turn
+from tests.fakes import FakeEmbeddings, ScriptedLLM, text_turn
 from tests.test_api import parse_sse
 from tests.test_api_data import FakeProvider, _ingest
 from tests.test_doc_excel import _workbook
@@ -170,9 +180,22 @@ async def test_without_sign_in_nothing_touches_the_team_server(
     kinds = [e["data"]["payload"].get("step_kind") for e in events if e["event"] == "step.started"]
     assert "sync" not in kinds
 
+    # its report is listed as before; team reports and sharing are not there
+    reports = (await client.get("/v1/reports")).json()
+    assert len(reports) == 1
+    report_id = reports[0]["id"]
+    listing = (await client.get("/v1/team/reports")).json()
+    assert (listing["state"], listing["reports"]) == ("off", [])
+    assert (await client.get(f"/v1/team/reports/{report_id}")).status_code == 409
+    for method in ("GET", "POST", "DELETE"):
+        share = await client.request(method, f"/v1/team/reports/{report_id}/share")
+        assert share.status_code == 409, method
+    assert (await client.delete(f"/v1/reports/{report_id}")).status_code == 204
+
     db = runtime.database()
     assert db.query("SELECT COUNT(*) AS n FROM team_outbox")[0]["n"] == 0
     assert db.query("SELECT COUNT(*) AS n FROM team_sync_state")[0]["n"] == 0
+    assert db.query("SELECT COUNT(*) AS n FROM team_report_shares")[0]["n"] == 0
     assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("team-")]
 
 
@@ -396,3 +419,109 @@ def test_chunk_set_digest_depends_on_content_not_order() -> None:
     assert chunk_set_digest([a, b]) == chunk_set_digest([b, a])
     assert chunk_set_digest([a, b]) != chunk_set_digest([a, b.model_copy(update={"page": 3})])
     assert chunk_set_digest([a]) != chunk_set_digest([a.model_copy(update={"heading": None})])
+
+
+# ---------------------------------------------------------------------- the agent's search
+
+
+def test_signed_out_agent_tools_are_the_standalone_ones(runtime: Runtime) -> None:
+    assert runtime.team() is None
+    tools = enabled_tools(runtime)
+    assert [t.spec() for t in tools] == [t.spec() for t in TOOLS]
+    search = next(t for t in tools if t.name == "search_documents")
+    assert "scope" not in search.spec().input_schema["properties"]
+
+
+class SearchingServer(FakeServer):
+    """Also answers the search: one hit, in a document this machine does not have."""
+
+    def __init__(self, vector_models: list[str]) -> None:
+        super().__init__()
+        self.vector_models = vector_models
+        self.searches: list[dict[str, Any]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/v1/meta":
+            self.requests.append(request)
+            meta = _meta()
+            meta["features"] |= {"search": True, "vector_models": self.vector_models}
+            return httpx.Response(200, json=meta)
+        if path == "/api/v1/search":
+            self.requests.append(request)
+            self.searches.append(json.loads(request.content))
+            hit = {
+                "document_id": "f" * 64,
+                "file_name": "XYZ_2025.pdf",
+                "ticker": "XYZ",
+                "doc_type": "bctc_annual",
+                "period": "2025FY",
+                "seq": 3,
+                "page": 12,
+                "printed_page": "10",
+                "heading": "Thuyết minh 15",
+                "text": "Nợ vay ngắn hạn tăng 20%.",
+                "score": 0.03,
+                "matched_by": ["keyword"],
+                "uploaded_by": "Bob",
+            }
+            return httpx.Response(200, json={"hits": [hit], "notes": []})
+        if path == "/api/v1/documents/check":
+            self.requests.append(request)
+            return httpx.Response(200, json={"documents": []})
+        return super().__call__(request)
+
+
+async def _team_search(runtime: Runtime, **arguments: Any) -> tuple[ToolOutput, dict[str, Any]]:
+    search = next(t for t in enabled_tools(runtime) if t.name == "search_documents")
+    assert search.input_model is TeamSearchInput
+    ctx = ToolContext(runtime=runtime, registry=CitationRegistry(), ticker="ABC")
+    output = await run_tool(search, ctx, arguments)
+    assert not output.is_error, output.content
+    return output, json.loads(output.content)
+
+
+async def test_agent_searches_the_team_documents(runtime: Runtime) -> None:
+    own_model = FakeEmbeddings().model_id
+    server = SearchingServer(vector_models=[own_model])
+    team = _signed_in(runtime, server)
+    await team.refresh(max_age_s=0)
+    assert team.features is not None
+
+    output, data = await _team_search(runtime, query="nợ vay", scope="team")
+    assert data["scope"] == "team"
+    assert [(r["file"], r["page"], r["shared_by"]) for r in data["results"]] == [
+        ("XYZ_2025.pdf", "10", "Bob")
+    ]
+    assert data["results"][0]["cite"] == "[^c1]"
+    assert [getattr(s, "document_id", None) for s in output.sources] == ["f" * 64]
+    # the session's ticker does not narrow a team search; the app's model matches the server's
+    sent = server.searches[-1]
+    assert (sent["tickers"], sent["model_id"]) == ([], own_model)
+    assert sent["query_vector"]
+    # the hit's document was looked up to be copied here
+    assert any(r.url.path == "/api/v1/documents/check" for r in server.requests)
+
+    await _team_search(runtime, query="nợ vay", scope="team", ticker="XYZ")
+    assert server.searches[-1]["tickers"] == ["XYZ"]
+    # the server has no vectors of this app's model: no vector is sent
+    server.vector_models = ["api:voyage/voyage-4@1024"]
+    await team.refresh(max_age_s=0)
+    await _team_search(runtime, query="nợ vay", scope="team")
+    assert (server.searches[-1]["model_id"], server.searches[-1]["query_vector"]) == (None, None)
+    # scope local (the default) never asks the server
+    before = len(server.searches)
+    _, local = await _team_search(runtime, query="nợ vay")
+    assert "scope" not in local
+    assert len(server.searches) == before
+
+
+async def test_agent_team_search_falls_back_to_local(
+    client: httpx.AsyncClient, runtime: Runtime, tmp_path: Path
+) -> None:
+    await _ingest(client, _workbook(tmp_path / "ABC_BCTC_2025.xlsx", one_sheet=False))
+    _signed_in(runtime, Unreachable())
+    _, data = await _team_search(runtime, query="tài sản ngắn hạn", scope="team")
+    assert "scope" not in data  # what came back is this machine's search
+    assert data["notes"][0].startswith("Máy chủ nhóm không trả lời")
+    assert data["results"]

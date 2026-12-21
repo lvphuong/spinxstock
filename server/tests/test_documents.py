@@ -14,7 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from spinx_contracts.common import ErrorBody, ErrorCode
-from spinx_contracts.documents import DocumentMeta, DocumentType, IngestStatus
+from spinx_contracts.documents import (
+    EXTRACTOR_VERSION,
+    DocumentMeta,
+    DocumentType,
+    IngestStatus,
+)
 from spinx_contracts.team import (
     ChunkSetDownload,
     DocumentCheckResponse,
@@ -302,6 +307,26 @@ async def test_fact_set_round_trip_and_versions(
         actions = list((await conn.execute(select(audit_log.c.action))).scalars())
     assert actions.count("fact_set.create") == 2
     assert actions.count("fact_set.conflict") == 1
+
+
+async def test_fact_sets_from_an_unknown_extractor_are_refused(
+    engine: AsyncEngine, database_url: str, tmp_path: Any
+) -> None:
+    """A member cannot claim a version no app has yet: a newer version replaces the facts on
+    every machine (team/sync.py), so an invented one would win everywhere, for good."""
+    await make_user(engine, "alice", role=TeamRole.MEMBER)
+    app = create_app(settings_for(database_url, blob_dir=tmp_path, max_extractor_version=None))
+    assert app.state.settings.max_extractor_version == EXTRACTOR_VERSION
+    async with app.router.lifespan_context(app), client_for(app) as client:
+        auth = bearer(await token_for(client, "alice"))
+        await register(client, auth)
+        body = {"facts": [fact()], "warnings": []}
+        url = f"/api/v1/documents/{SHA}/fact-sets"
+        known = await client.put(f"{url}/{EXTRACTOR_VERSION}", json=body, headers=auth)
+        assert known.status_code == 201, known.text
+        invented = await client.put(f"{url}/{EXTRACTOR_VERSION + 1}", json=body, headers=auth)
+        assert invented.status_code == 422
+        assert "mới hơn" in error(invented).message
 
 
 @pytest.mark.parametrize(

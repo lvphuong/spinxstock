@@ -13,6 +13,15 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# The server's own embedding model (optional, off by default): the api embeds search queries
+# with it, the worker fills in missing vectors. See server/README.md, "Tìm kiếm".
+x-embedding: &embedding
+  SPINX_SERVER_EMBED_PROVIDER: ${SPINX_SERVER_EMBED_PROVIDER:-none}
+  SPINX_SERVER_EMBED_MODEL: ${SPINX_SERVER_EMBED_MODEL:-}
+  SPINX_SERVER_EMBED_DIM: ${SPINX_SERVER_EMBED_DIM:-}
+  SPINX_SERVER_VOYAGE_API_KEY: ${SPINX_SERVER_VOYAGE_API_KEY:-}
+  SPINX_SERVER_OLLAMA_URL: ${SPINX_SERVER_OLLAMA_URL:-http://host.docker.internal:11434}
+
 services:
   db:
     # PostgreSQL 18 with pgvector 0.8.7 (0.8.2+ carries the fix for CVE-2026-3172)
@@ -54,10 +63,12 @@ services:
       dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
+      <<: *embedding
       SPINX_SERVER_DATABASE_URL: postgresql+asyncpg://spinx_app:${SPINX_APP_PASSWORD}@db:5432/spinx
       SPINX_SERVER_NAME: ${SPINX_SERVER_NAME:-spinxstock team}
       SPINX_SERVER_MIN_CLIENT_VERSION: ${SPINX_SERVER_MIN_CLIENT_VERSION:-0.1.0}
       SPINX_SERVER_SHARE_MARKET_DATA: ${SPINX_SERVER_SHARE_MARKET_DATA:-true}
+      SPINX_SERVER_MAX_EXTRACTOR_VERSION: ${SPINX_SERVER_MAX_EXTRACTOR_VERSION:-}
       # only nginx on this host reaches the port: believe its X-Forwarded-For (last entry)
       SPINX_SERVER_TRUST_PROXY: "true"
     ports:
@@ -68,6 +79,30 @@ services:
     volumes:
       - blobs:/data/blobs  # original document files, by SHA-256
     networks: [backend, published]
+    extra_hosts: ["host.docker.internal:host-gateway"]  # an Ollama on this host
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  worker:
+    # only with `docker compose --profile embed up -d` and SPINX_SERVER_EMBED_PROVIDER set
+    <<: *server-image
+    profiles: [embed]
+    pull_policy: never
+    command: ["spinx-worker"]
+    restart: unless-stopped
+    environment:
+      <<: *embedding
+      SPINX_SERVER_DATABASE_URL: postgresql+asyncpg://spinx_app:${SPINX_APP_PASSWORD}@db:5432/spinx
+    healthcheck:
+      disable: true  # no HTTP port; it logs each chunk set it embeds
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend, published]  # published: the way out to Voyage AI
+    extra_hosts: ["host.docker.internal:host-gateway"]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

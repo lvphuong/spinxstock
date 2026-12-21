@@ -118,6 +118,10 @@ Rust ──TeamStatus (không có token)──▶ UI
 - **Nhiều phiên bản fact set:** `extractor_version` cao hơn thắng ở cả hai phía.
   - Local mới hơn thì tải lên.
   - Máy chủ mới hơn thì thay fact của tài liệu đó ở local.
+  - Giới hạn (S7): máy chủ từ chối phiên bản lớn hơn `EXTRACTOR_VERSION` mà nó được build cùng
+    (`SPINX_SERVER_MAX_EXTRACTOR_VERSION`). Tài liệu người dùng tự nạp chỉ nhận phiên bản mà chính
+    app biết. Nếu không có giới hạn này, một phiên bản bịa sẽ thay số liệu trên mọi máy, và không
+    bản thật nào thắng lại được.
 - **Fact tốt nhất** giữa nhiều tài liệu vẫn được chọn lúc đọc bằng `Database.best_facts`. Máy chủ chỉ
   giữ fact set thô.
 
@@ -168,9 +172,10 @@ Quy tắc:
   - Voyage, với key đặt trên máy chủ;
   - hoặc Ollama bge-m3 nếu VPS có ít nhất 8 GB RAM.
 - **Giai đoạn sau:**
-  - `search_documents` có tuỳ chọn tìm cả kho nhóm khi không giới hạn mã;
+  - `search_documents` có tuỳ chọn tìm cả kho nhóm khi không giới hạn mã (S6 đã làm, tham số
+    `scope`);
   - chỉ mục văn bản báo cáo nhóm, gắn nhãn "ý kiến". Số trong đó không được nhận là số đã kiểm
-    chứng.
+    chứng. (Chưa làm: S6 chỉ cho tìm báo cáo trong giao diện.)
 
 ## 4. Mô hình dữ liệu máy chủ (PostgreSQL)
 
@@ -271,7 +276,7 @@ Quản lý người dùng chỉ làm qua CLI trên VPS, không có trang admin t
 - **Sao lưu:**
   - `pg_dump` hằng ngày;
   - blob đẩy offsite bằng restic, giữ 30 ngày;
-  - có quy trình khôi phục thử, ghi trong tài liệu triển khai (S7).
+  - có quy trình khôi phục thử hằng tháng: [team-server-deploy.md](team-server-deploy.md), mục 10–11.
 
 ## 7. Thay đổi phía client
 
@@ -329,7 +334,7 @@ trường `SPINX_*` không trùng với pydantic-settings.
     - nguồn gốc: `app_version`, `author` (máy chủ điền khi chia sẻ).
   - `Citation` thêm `label`, `display`, `quantities`, `fact_ids`, để người nhận xem và kiểm lại được.
 - S3 thêm module `spinx_contracts/team.py`: `TeamStatus`, `TeamServerInfo`, payload tải lên/tải về,
-  `chunk_set_digest`. `SearchRequest` / `SearchHit` để S6.
+  `chunk_set_digest`. S6 thêm `TeamSearchRequest` / `TeamSearchHit` / `TeamSearchResult`.
 
 ### Rust (`src-tauri/src/`)
 
@@ -477,6 +482,203 @@ trường `SPINX_*` không trùng với pydantic-settings.
   `location /api/` của mẫu nginx, giới hạn body 5 MB; client gửi mỗi lần 1.000 phiên, khoảng
   0,5 MB.
 
+### Đã làm ở S5, và chỗ khác thiết kế ở trên
+
+- **API máy chủ** (`api/reports.py`, migration `0004_reports`: bảng `reports`, `report_documents`):
+
+  | Endpoint | Việc |
+  |---|---|
+  | `GET /reports?ticker=&author=&since=&limit=` | mới chia sẻ trước; `since` phải có múi giờ (thiếu thì 422); `limit` 1–500, mặc định 200; không có báo cáo đã rút |
+  | `GET /reports/{id}` | `{report, shared_at}`, `report.author` lấy từ bảng `users`; đã rút thì 404 |
+  | `POST /reports` `{report}` | `member`/`admin`; 201 khi lưu, 200 `created=false` khi đã có |
+  | `DELETE /reports/{id}` | 204; chỉ tác giả hoặc admin (không thì 403); gọi lại vẫn 204 |
+
+  - Mã báo cáo phải đúng `rpt_` + 16 ký tự hex (`REPORT_ID_PATTERN`). Máy chủ bỏ `author` client
+    gửi lên và gắn tài khoản đang đăng nhập.
+  - Mọi tài liệu mà trích dẫn `DocumentSource` trỏ tới phải có trên máy chủ và chưa bị rút. Không
+    thì trả 409 `DATA_MISSING`, `detail` liệt kê sha256 còn thiếu (tối đa 10). Mỗi báo cáo trích
+    dẫn tối đa `MAX_REPORT_DOCUMENTS` tài liệu.
+  - Báo cáo bất biến. Mã báo cáo thuộc về tác giả: tài khoản khác gửi cùng mã thì 409. Tác giả gửi
+    lại báo cáo mình đã rút thì báo cáo hiện lại (giữ nội dung cũ, `shared_at` mới). Admin đã rút
+    thì không chia sẻ lại được (403).
+  - Nhật ký audit: `report.share` và `report.withdraw` (`detail.by_author` cho biết ai rút).
+    `spinx-admin stats` thêm dòng "báo cáo nhóm: N (M đã rút)".
+- **Khác bản thiết kế:**
+  - Không có `supersedes`. Muốn sửa thì chạy phân tích mới; báo cáo mới có mã mới.
+  - Không có tham số `q` và cột `tsv` trong `reports` (S6 đã thêm).
+  - Hàng đợi tải lên vẫn gửi tài liệu trước báo cáo, nhưng trong cùng một mục: mục `report` tự tải
+    các tài liệu LOCAL còn thiếu (`upload_document`), kể cả khi tắt `upload_documents`, vì chia sẻ
+    báo cáo đã là lựa chọn của người dùng. Tài liệu còn thiếu mà máy này cũng không có (đã xoá) thì
+    mục báo cáo lỗi, kèm lý do.
+- **Client:**
+  - SQLite migration v4: bảng `team_report_shares(server_url, report_id, shared_at)` ghi báo cáo nào
+    đã lên máy chủ nào. Xoá báo cáo local xoá luôn dòng này và mục đang chờ, nhưng **không** rút báo
+    cáo khỏi máy chủ; giao diện nói rõ điều này khi hỏi xác nhận xoá.
+  - Route sidecar (Rust cho webview gọi, có test allowlist):
+
+    | Route | Việc |
+    |---|---|
+    | `GET /v1/team/reports?ticker=` | danh sách của nhóm; chưa đăng nhập thì `state=off`, rỗng |
+    | `GET /v1/team/reports/{id}` | mở một báo cáo nhóm |
+    | `GET` / `POST` / `DELETE /v1/team/reports/{id}/share` | trạng thái (`not_shared`, `queued`, `shared`, `failed`), chia sẻ, rút/huỷ |
+
+  - Chia sẻ: xếp mục `report` vào outbox rồi đánh thức worker. Bản sao báo cáo nhóm thì 409, tài
+    khoản `reader` thì 403. Rút: đang chờ thì chỉ huỷ mục; đã lên thì gọi `DELETE` (404 coi như đã
+    rút).
+  - `auto_share_reports` (mặc định tắt): mỗi báo cáo mới lưu xong thì tự xếp vào hàng đợi. Công tắc
+    thứ ba trong thẻ "Máy chủ nhóm", khoá với tài khoản chỉ đọc.
+  - **Bản sao báo cáo nhóm** (`origin = team`): mở báo cáo nhóm thì lưu lại để đọc offline. Bản sao
+    không bao giờ đè báo cáo LOCAL cùng mã, không có trong danh sách báo cáo của máy này, watchlist
+    hay agent.
+  - Mở báo cáo nhóm thì `sync.ensure_documents` chép về các tài liệu trích dẫn mà máy này chưa có,
+    để mở được trang trích dẫn; file gốc tải khi mở trang. Tài liệu chưa có fact set hay chunk trên
+    máy chủ vẫn được chép (`bare`), chỉ có meta.
+  - `_import` ghi `extractor_version` theo fact set đã chép về; chép riêng meta thì để trống, để
+    lần kiểm tra mã sau vẫn thấy máy chủ có số liệu mới hơn và lấy về.
+  - Máy chủ đã rút báo cáo: mở ra thì 404 và bản sao bị xoá. Danh sách đọc được trọn (ít hơn
+    `MAX_REPORT_LIST` dòng) thì các bản sao không còn trong danh sách cũng bị xoá, để danh sách
+    offline không hiện lại báo cáo đã rút.
+  - Offline: danh sách là các bản sao đã mở (`shared_at` trống), kèm dòng "Đang hiện các báo cáo
+    nhóm đã mở trên máy này."; mở báo cáo chưa từng mở thì 503.
+- **UI:**
+  - Màn Phân tích: khi đã đăng nhập, danh sách báo cáo có nút chuyển "Của tôi | Nhóm". Báo cáo nhóm
+    hiện tác giả, ngày chia sẻ, model và ✓/⚠ đối chiếu.
+  - Báo cáo của máy này có thanh chia sẻ: "Chia sẻ lên nhóm" (kèm lời nhắc câu hỏi và tài liệu
+    trích dẫn cũng được chia sẻ), "Đang chờ tải lên…" + "Huỷ", "✓ Đã chia sẻ lúc …" + "Rút khỏi
+    nhóm", hoặc lỗi + "Thử lại". Badge nhóm cập nhật theo.
+  - Báo cáo nhóm: "Chia sẻ bởi …", ghi chú chỉ đọc, câu hỏi gốc, không có nút xoá; tác giả hoặc
+    admin có "Rút khỏi nhóm" (hỏi xác nhận).
+- **Bất biến chạy độc lập:** test trong `tests/test_team.py` kiểm khi chưa đăng nhập: báo cáo vẫn
+  liệt kê và xoá được, `/v1/team/reports` trả `off`, route chia sẻ trả 409, không có request nào ra
+  ngoài, `team_report_shares` rỗng.
+- **Đã thử bằng tay (2026-12-20):** máy chủ local, hai sidecar với data dir riêng (Alice, Bob), hai
+  giao diện Vite.
+  - A chia sẻ báo cáo HPG trích dẫn trang 1 của một PDF chỉ A có. Trạng thái chuyển từ "đang chờ"
+    sang "đã chia sẻ".
+  - B thấy báo cáo trong tab Nhóm, mở ra có tác giả và câu hỏi. Bấm trích dẫn thì thấy trang 1 của
+    PDF tải từ máy chủ. Tab "Của tôi" của B vẫn trống.
+  - A rút báo cáo: thanh chia sẻ trở về "Chia sẻ lên nhóm", danh sách nhóm của B trống.
+- **Smoke test Docker chưa chạy lại sau S5** (cần build lại image). `smoke_test.py` đã có bước báo
+  cáo: 409 khi trích dẫn tài liệu không có, chia sẻ, đọc lại kèm tác giả, rút rồi 404, `stats` đếm
+  báo cáo đã rút, audit `report.share`/`report.withdraw`.
+
+### Đã làm ở S6, và chỗ khác thiết kế ở trên
+
+- **Văn bản bỏ dấu dùng chung:** `spinx_contracts.text` (`fold`, `search_words`,
+  `chunk_search_text`) và `spinx_contracts.embedding` (tên model, văn bản đem nhúng). App và máy chủ
+  gọi cùng một hàm, nên "Nợ vay", "NO VAY" và văn bản OCR mất dấu "No vay" khớp nhau ở cả hai phía.
+- **Migration `0005_search`:**
+  - cột `folded` (văn bản đã bỏ dấu, Python tính);
+  - cột `tsv`: `to_tsvector('simple', folded)`, generated STORED. PostgreSQL 18 mặc định cột
+    generated là ảo và không đánh index được, nên phải ghi rõ STORED;
+  - index GIN `ix_chunks_tsv` / `ix_reports_tsv`;
+  - các dòng có sẵn được bỏ dấu ngay trong migration (chunk theo lô 2000, báo cáo đọc lại từ JSON).
+- **`POST /search`** `{query, model_id?, query_vector?, tickers?, doc_types?, periods?, k ≤ 30}`
+  trả `{hits, vector_model, notes}`. Mỗi hit có tài liệu, trang, đoạn văn, `matched_by`
+  (`keyword` / `vector`) và người tải lên.
+  - Từ khoá: các từ nối bằng OR, xếp theo `ts_rank`.
+  - Vector: chỉ so vector cùng `model_id`, ép về `vector(dim)` của model đó, cosine. Trong
+    transaction có `SET LOCAL hnsw.iterative_scan = relaxed_order` (lọc theo mã/kỳ vẫn đủ kết quả) và
+    `plan_cache_mode = force_custom_plan` (để dùng được index riêng của model).
+  - Gộp hai danh sách bằng RRF k=60, như `rag/store.py`. Tài liệu đã rút không bao giờ được trả về.
+  - Chọn vector truy vấn theo thứ tự:
+    1. vector client gửi, nếu máy chủ có vector của model đó;
+    2. không thì máy chủ tự nhúng câu hỏi bằng model của mình, nếu có cấu hình;
+    3. không nữa thì chỉ tìm theo từ khoá, và `notes` nói rõ lý do.
+  - Vector sai số chiều, hoặc `model_id` thiếu `query_vector` (hay ngược lại): 422.
+- **`GET /reports?q=`** (tối đa 200 ký tự): báo cáo phải chứa mọi từ của `q` (AND) trong tiêu đề,
+  câu hỏi và ba phần nội dung; xếp theo độ khớp trước, rồi mới chia sẻ trước. `q` không có từ nào
+  tìm được (chỉ dấu câu) thì bỏ qua.
+- **Model nhúng phía máy chủ (tuỳ chọn, mặc định tắt):** `SPINX_SERVER_EMBED_PROVIDER` =
+  `none | voyage | ollama`, kèm `_EMBED_MODEL`, `_EMBED_DIM`, `_VOYAGE_API_KEY`, `_OLLAMA_URL`.
+  - Tên model giống hệt app (`api:voyage/voyage-4@1024`, `local:ollama/bge-m3`). Nhờ vậy vector máy
+    chủ tạo và vector thành viên tải lên dùng chung được.
+  - api dùng model này để nhúng câu tìm kiếm. `/meta` báo `features.search`, `embedding_model` và
+    `vector_models` (các model máy chủ đang có vector).
+  - **`spinx-worker`** (service `worker` trong compose, chỉ chạy với `--profile embed`): tìm bộ chunk
+    chưa đủ vector của model máy chủ, nhúng theo lô, ghi `ON CONFLICT DO NOTHING`. Vector thành viên
+    đã tải lên được giữ nguyên.
+    - Advisory lock: chỉ một worker chạy.
+    - Lỗi tạm (429, mạng) thì lùi dần tới 600 giây. Bộ đã có vector cùng tên model nhưng khác số
+      chiều thì bỏ qua, không trộn.
+    - Voyage tính tiền theo key đặt trên máy chủ.
+- **`spinx-admin vector-index [model_id] [--drop]`:** không tham số thì liệt kê các model (số chiều,
+  số vector, đã có index chưa). Có tham số thì tạo (hoặc xoá) index HNSW riêng cho model đó:
+  `CREATE INDEX CONCURRENTLY … USING hnsw ((embedding::vector(D)) vector_cosine_ops) WHERE
+  model_id = '…'`. Tối đa 2000 chiều. Cần role owner:
+  `docker compose run --rm migrate spinx-admin vector-index …`. Có ghi audit.
+- **Client:**
+  - `TeamService.features` giữ phần `features` của `/meta`.
+  - `team/search.py`:
+    - chỉ gửi vector truy vấn khi model nhúng local nằm trong `vector_models` của máy chủ;
+    - chép về máy tài liệu của các hit (`ensure_documents`, như khi mở báo cáo nhóm) để trích dẫn
+      mở được. Chờ tối đa 8 giây; quá thì việc chép chạy tiếp ở nền (`TeamService.spawn`, huỷ khi
+      đăng xuất).
+  - **Công cụ agent:** khi đã đăng nhập, `search_documents` có thêm tham số `scope` (`local` mặc
+    định, hoặc `team`).
+    - `team` tìm toàn kho nhóm. Chỉ lọc theo mã khi agent ghi rõ `ticker`, không lấy mã của phiên
+      phân tích.
+    - Máy chủ không trả lời thì tìm trong tài liệu trên máy này, kèm ghi chú.
+    - Hit được trích dẫn như đoạn văn tài liệu thường (`DocumentSource`).
+    - Chưa đăng nhập thì danh sách công cụ và schema giống hệt chế độ độc lập, có test giữ.
+  - `GET /v1/team/reports?q=`: chuyển `q` (đã bỏ dấu) lên máy chủ. Offline thì lọc các bản sao đã mở
+    theo cùng quy tắc (mọi từ). Danh sách tìm kiếm không dùng để xoá bản sao báo cáo đã rút, vì nó
+    không trọn.
+- **UI:** tab "Nhóm" trong danh sách báo cáo có ô "Tìm trong báo cáo nhóm…" (chờ 300 ms sau khi ngừng
+  gõ; giữ danh sách cũ trong lúc chờ kết quả mới).
+- **Khác bản thiết kế:**
+  - Bỏ dấu bằng Python (`fold`), không dùng extension `unaccent`. `unaccent` không xử lý giống hệt
+    FTS5 của app, và hàm bọc IMMUTABLE của nó dễ sai khi đổi từ điển.
+  - Không có bảng `jobs`. Worker hỏi thẳng "bộ chunk nào thiếu vector của model máy chủ", nên không
+    có việc nào bị mất hay chạy hai lần.
+  - Index HNSW không tạo trong migration mà qua admin CLI, theo từng model khi đã có vector. Chưa có
+    index thì máy chủ quét tuần tự: kết quả vẫn đúng, chỉ chậm hơn khi kho lớn.
+  - Văn bản báo cáo nhóm không đưa vào chỉ mục cho agent. Agent chỉ tìm trong tài liệu, đúng nguyên
+    tắc "nội dung của người khác là dữ liệu"; báo cáo chỉ tìm được trong giao diện.
+- **Smoke test Docker chưa chạy lại sau S6.** `smoke_test.py` đã có thêm bước: `/meta` báo
+  `search=true` và không có model, lưu chunk rồi tìm "NO VAY" ra đúng đoạn có dấu, audit
+  `chunk_set.create`.
+
+### Đã làm ở S7, và chỗ khác thiết kế ở trên
+
+- **Tài liệu triển khai** [team-server-deploy.md](team-server-deploy.md):
+  - chuẩn bị VPS (SSH chỉ dùng khoá, ufw, cập nhật tự động; Docker bỏ qua ufw nên chỉ publish
+    trên loopback);
+  - đưa mã lên bằng deploy key chỉ đọc; `.env`; nginx và certbot; tài khoản;
+  - kiểm tra sau triển khai (trên VPS và trên hai máy thành viên);
+  - cập nhật và quay lui theo `SPINX_SERVER_TAG`; giám sát; nhúng phía máy chủ; nâng cấp Postgres
+    bản chính; xử lý sự cố.
+- **Sao lưu và khôi phục** (`server/deploy/backup.sh`, `restore.sh`):
+  - `pg_dump -Fc` được kiểm bằng `pg_restore --list`; file gốc lấy từ volume;
+  - restic đẩy ra ngoài VPS: giữ 30 bản ngày và 8 bản tuần, Chủ nhật kiểm ngẫu nhiên 5% dữ liệu;
+  - `restore.sh drill` khôi phục vào database tạm và so số dòng với database đang chạy;
+    `restore.sh full` dựng lại cả máy chủ;
+  - đã chạy hết vòng sao lưu → khôi phục thử → khôi phục toàn bộ trên container test với đúng các
+    role của production.
+- **Rà soát bảo mật:** tìm và sửa 3 lỗi mức Medium, mỗi lỗi có test.
+  - Khoá đăng nhập bị vượt bằng request song song. Sửa: đếm trước khi kiểm mật khẩu, dưới khoá
+    tư vấn theo tên rồi theo IP.
+  - Mã điều khiển terminal lọt vào đầu ra `spinx-admin` qua tên máy và model id. Sửa: `printable()`
+    cho mọi đầu ra; model id chỉ nhận ASCII in được.
+  - Phiên bản bộ bóc tách tự đặt thay số liệu trên mọi máy (mục 3.2). Sửa: giới hạn ở máy chủ và ở
+    app, cộng lệnh `fact-set-drop`.
+  - Thêm phòng thủ chiều sâu: `limit_req` của nginx (đăng nhập 10 request/phút, API 50 request/s
+    mỗi IP), chỉ TLS 1.2/1.3; client báo rõ khi nhận 429.
+  - Báo cáo chi tiết nằm ở `pentest/` (tài liệu nội bộ, không đưa lên dịch vụ ngoài).
+- **E2E hai máy** (`frontend-rust/e2e/team.e2e.ts`):
+  - hai bản app thật (dữ liệu, sidecar, hồ sơ WebView2 riêng) cùng đăng nhập một máy chủ nhóm ở
+    localhost, CSDL tạm trên Postgres test;
+  - A nạp BCTC rồi chia sẻ phân tích. B chưa từng có file nhưng có số liệu, mở được trang gốc,
+    xem và tìm được báo cáo. B đăng xuất thì chạy như chưa từng đăng nhập;
+  - tài khoản và mật khẩu sinh ngẫu nhiên mỗi lần chạy; LLM giả lập;
+  - cần `SPINX_SERVER_TEST_DATABASE_URL`; sidecar chạy từ mã nguồn, nên build bằng
+    `pnpm tauri build --no-bundle` là đủ. Chạy: `pnpm e2e team.e2e.ts`;
+  - kết quả ngày 2026-12-21: 7/7 đạt. CSDL tạm tự xoá khi máy chủ test dừng.
+- **Khác bản thiết kế:**
+  - Không dùng Caddy: nginx của VPS lo TLS (đã chốt từ S3).
+  - Chưa ghim image theo digest (rủi ro chấp nhận, xem tài liệu triển khai, mục 16).
+- **Chưa làm:** triển khai thật lên VPS. Việc này cần máy, domain và quyết định ai làm.
+
 ## 8. Cấu trúc repo và triển khai
 
 ```
@@ -485,16 +687,17 @@ server/                     xem server/README.md
   pyproject.toml            spinx-server; phụ thuộc spinx-contracts (path)
   Dockerfile                build từ gốc repo
   src/spinx_server/         app, config, db, deps, security, audit, migrate, blobstore, limits, proxy
-    api/                    meta, auth, documents, market; (S5–S6) search, reports
+    api/                    meta, auth, documents, market, reports, search
     migrations/             Alembic, nằm trong package để image chạy được `spinx-admin migrate`
     admin_cli.py            migrate, check, create-user, set-password, set-role, disable/enable,
                             unlock-user, list-users, list/revoke-token(s), stats, verify-blobs,
-                            market-conflicts, market-purge
-    (S6) jobs/worker.py
+                            market-conflicts, market-purge, fact-set-drop, vector-index
+    embedding.py, worker.py model nhúng tuỳ chọn (Voyage / Ollama) và spinx-worker
   tests/                    pytest với PostgreSQL thật (deploy/docker-compose.test.yml)
   deploy/                   docker-compose.yml, nginx-spinx-server.conf, initdb/, .env.example,
-                            smoke_test.py;
-                            (S7) backup.sh
+                            smoke_test.py, backup.sh, restore.sh, backup.env.example
+docs/team-server-deploy.md  quy trình triển khai, sao lưu, khôi phục, sự cố (S7)
+frontend-rust/e2e/          team.e2e.ts + team-server.ts + team_server.py: E2E hai máy (S7)
 ```
 
 - **Thư viện máy chủ:** fastapi, uvicorn, SQLAlchemy 2 async + asyncpg, alembic, pgvector,
@@ -517,9 +720,9 @@ Mỗi giai đoạn xong thì dừng chờ xác nhận. Không tự commit.
 | S2 | (**xong**) Máy chủ khung: schema + Alembic, auth (Argon2id, device token, chống dò mật khẩu), `/meta`, admin CLI, Docker Compose (sau nginx của VPS từ S3), test với Postgres thật |
 | S3 | (**xong**) Tài liệu / fact set / chunk / trang OCR qua API; client `team/` (client, service, sync, uploads); lệnh Rust login/logout; thẻ Cài đặt + badge + cột Nguồn |
 | S4 | (**xong**) Dữ liệu thị trường qua máy chủ (giá, khối ngoại, hồ sơ) + `market_conflicts` |
-| S5 | Chia sẻ báo cáo + tab "Báo cáo nhóm" + mở trích dẫn từ máy chủ |
-| S6 | `/search` hybrid trên máy chủ, tuỳ chọn tìm toàn kho cho agent, worker nhúng tuỳ chọn |
-| S7 | Triển khai lên VPS: tài liệu triển khai, sao lưu/khôi phục thử, rà soát bảo mật, E2E hai máy |
+| S5 | (**xong**) Chia sẻ báo cáo + tab "Báo cáo nhóm" + mở trích dẫn từ máy chủ |
+| S6 | (**xong**) `/search` hybrid trên máy chủ, tuỳ chọn tìm toàn kho cho agent, worker nhúng tuỳ chọn, tìm báo cáo nhóm theo từ |
+| S7 | (**xong phần trong repo**) Tài liệu triển khai, sao lưu/khôi phục thử, rà soát bảo mật, E2E hai máy. Còn lại: triển khai thật lên VPS |
 
 ## 10. Kiểm thử
 

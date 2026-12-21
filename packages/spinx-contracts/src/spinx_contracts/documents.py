@@ -42,6 +42,15 @@ class PageQuality(StrEnum):
     EMPTY = "empty"
 
 
+#: Version of the extraction pipeline that produced a document's facts (``DocumentMeta.
+#: extractor_version``). Bump it whenever reading, classification, table parsing, period
+#: resolution, line mapping, scaling or validation can change the facts of an existing file;
+#: backend-python's ``tests/test_extractor_version.py`` fails until the version and its
+#: fingerprint are updated. A higher version replaces a lower one when syncing with the team
+#: server (ADR 0011), which therefore refuses versions above the one it was built with.
+EXTRACTOR_VERSION = 1
+
+
 class PageQualitySummary(ContractModel):
     text_ok: int = Field(default=0, ge=0)
     font_legacy: int = Field(default=0, ge=0)

@@ -28,6 +28,8 @@ from spinx_backend.documents.text import fold
 from spinx_backend.providers.llm.base import ToolSpec
 from spinx_backend.providers.market.base import MarketDataError
 from spinx_backend.services.analytics import metrics_for
+from spinx_backend.team.client import TeamError
+from spinx_backend.team.search import keep_hit_documents, search_team
 from spinx_contracts.analytics import MetricCategory
 from spinx_contracts.common import (
     ComputedSource,
@@ -189,6 +191,10 @@ def _resolve_documents(ctx: ToolContext, ticker: str | None, ids: list[str]) -> 
 
 
 async def search_documents(ctx: ToolContext, args: SearchInput) -> ToolOutput:
+    return await _search_local(ctx, args, [])
+
+
+async def _search_local(ctx: ToolContext, args: SearchInput, notes: list[str]) -> ToolOutput:
     ticker = args.ticker or ctx.ticker
     wanted = args.document_ids or ctx.document_ids
     document_ids = _resolve_documents(ctx, ticker, wanted) if wanted else None
@@ -222,12 +228,73 @@ async def search_documents(ctx: ToolContext, args: SearchInput) -> ToolOutput:
                 "text": hit.text[:1500],
             }
         )
-    notes = list(retriever.warnings)
+    notes = [*notes, *retriever.warnings]
     if not results:
         notes.append(f"{MISSING}: không tìm thấy đoạn văn phù hợp trong tài liệu đã nạp.")
     return ToolOutput(
         _json({"query": args.query, "results": results, "notes": notes}),
         f"Tìm '{args.query[:60]}': {len(results)} đoạn",
+    )
+
+
+class TeamSearchInput(SearchInput):
+    """``search_documents`` while signed in to a team server: it can also search every
+    member's documents there. Not signed in, the tool keeps :class:`SearchInput`."""
+
+    scope: Literal["local", "team"] = Field(
+        default="local",
+        description=(
+            "local: tài liệu trên máy này. team: mọi tài liệu thành viên nhóm đã chia sẻ trên "
+            "máy chủ nhóm (chỉ lọc theo mã khi ghi rõ ticker; bỏ qua document_ids)."
+        ),
+    )
+
+
+async def search_documents_team(ctx: ToolContext, args: TeamSearchInput) -> ToolOutput:
+    team = ctx.runtime.team()
+    if args.scope == "local" or team is None:
+        return await _search_local(ctx, args, [])
+    tickers = [args.ticker] if args.ticker else []
+    try:
+        result = await search_team(team, args.query, tickers=tickers, k=args.top_k)
+    except TeamError as exc:
+        note = f"Máy chủ nhóm không trả lời ({exc.message}); đã tìm trong tài liệu trên máy này."
+        return await _search_local(ctx, args, [note])
+    await keep_hit_documents(team, result.hits)  # so the citations open on this machine
+    results = []
+    for hit in result.hits:
+        source = DocumentSource(
+            document_id=hit.document_id,
+            file_name=hit.file_name,
+            period=hit.period,
+            page=hit.page,
+            printed_page=hit.printed_page,
+            excerpt=hit.text[:500],
+        )
+        cite_id = ctx.registry.cite_text(
+            label=f"{hit.file_name}, trang {hit.printed_page or hit.page}",
+            text=hit.text,
+            source=source,
+        )
+        ctx.sources.append(source)
+        results.append(
+            {
+                "cite": f"[^{cite_id}]",
+                "ticker": hit.ticker,
+                "file": hit.file_name,
+                "period": hit.period,
+                "page": hit.printed_page or str(hit.page),
+                "heading": hit.heading,
+                "text": hit.text[:1500],
+                "shared_by": hit.uploaded_by,
+            }
+        )
+    notes = list(result.notes)
+    if not results:
+        notes.append(f"{MISSING}: không tìm thấy đoạn văn phù hợp trong tài liệu của nhóm.")
+    return ToolOutput(
+        _json({"query": args.query, "scope": "team", "results": results, "notes": notes}),
+        f"Tìm trong kho nhóm '{args.query[:60]}': {len(results)} đoạn",
     )
 
 
@@ -675,9 +742,27 @@ TOOLS: tuple[Tool, ...] = (
 )
 
 
+TEAM_SEARCH = Tool(
+    "search_documents",
+    "Tìm trong toàn văn tài liệu (thuyết minh BCTC, báo cáo thường niên, nghị quyết ĐHĐCĐ...): "
+    "scope=local tìm tài liệu trên máy này, scope=team tìm cả kho tài liệu của nhóm trên máy chủ "
+    "nhóm. Trả về các đoạn văn kèm số trang và mã trích dẫn; con số nêu trong đoạn có thể trích "
+    "dẫn bằng mã của đoạn đó.",
+    TeamSearchInput,
+    search_documents_team,
+)
+
+
 def enabled_tools(runtime: Runtime) -> list[Tool]:
+    """The tools the agent gets. Signed in to a team server, ``search_documents`` can also search
+    the team's documents; otherwise every tool is exactly the standalone one."""
     settings = runtime.settings.tools
-    return [t for t in TOOLS if settings.get(t.name) is None or settings[t.name].enabled]
+    team = runtime.team() is not None
+    return [
+        TEAM_SEARCH if team and t.name == TEAM_SEARCH.name else t
+        for t in TOOLS
+        if settings.get(t.name) is None or settings[t.name].enabled
+    ]
 
 
 def _error(code: str, message: str, detail: Any = None) -> str:

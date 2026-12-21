@@ -10,20 +10,19 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from spinx_backend.documents.text import fold
 from spinx_backend.providers.embeddings.base import EmbeddingProvider
 from spinx_backend.rag.chunking import Chunk
 from spinx_backend.storage.db import Database, fts_text
+from spinx_contracts.embedding import embedding_text
+from spinx_contracts.text import search_words
 
 RRF_K = 60
 CANDIDATES = 60
-_WORD = re.compile(r"[0-9a-z]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +46,10 @@ def chunk_id(document_id: str, seq: int) -> str:
 
 def fts_query(text: str) -> str | None:
     """Folded words OR-ed together, each quoted (no FTS syntax from user text)."""
-    words = [w for w in _WORD.findall(fold(text)) if len(w) > 1 or w.isdigit()]
+    words = search_words(text)
     if not words:
         return None
-    return " OR ".join(f'"{w}"' for w in dict.fromkeys(words))
+    return " OR ".join(f'"{w}"' for w in words)
 
 
 class ChunkStore:
@@ -133,7 +132,7 @@ class ChunkStore:
         self, model_id: str, document_id: str | None = None
     ) -> list[tuple[str, str]]:
         sql = (
-            "SELECT c.id, COALESCE(c.heading || '\n', '') || c.text AS body FROM chunks c "
+            "SELECT c.id, c.heading, c.text FROM chunks c "
             "LEFT JOIN chunk_vectors v ON v.chunk_id = c.id AND v.model_id = ? "
             "WHERE v.chunk_id IS NULL"
         )
@@ -142,7 +141,8 @@ class ChunkStore:
             sql += " AND c.document_id = ?"
             params.append(document_id)
         return [
-            (str(r["id"]), str(r["body"])) for r in self._db.query(sql + " ORDER BY c.id", params)
+            (str(r["id"]), embedding_text(r["heading"], str(r["text"])))
+            for r in self._db.query(sql + " ORDER BY c.id", params)
         ]
 
     def save_vectors(self, model_id: str, items: Sequence[tuple[str, Sequence[float]]]) -> None:

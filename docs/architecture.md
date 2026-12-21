@@ -100,8 +100,8 @@ Không đăng nhập thì app chạy y như trên. Thiết kế: [ADR 0011](adr/
 | S2 | Máy chủ khung: schema + Alembic, auth, admin CLI, Docker Compose (sau nginx của VPS) (**xong**) |
 | S3 | Tài liệu / fact set / chunk qua API, client `team/` + outbox, đăng nhập trong Cài đặt (**xong**) |
 | S4 | Dữ liệu thị trường qua máy chủ (**xong**) |
-| S5 | Chia sẻ báo cáo, tab "Báo cáo nhóm" |
-| S6 | Tìm kiếm hybrid trên máy chủ, worker nhúng tuỳ chọn |
-| S7 | Triển khai VPS, sao lưu/khôi phục, rà soát bảo mật, E2E hai máy |
+| S5 | Chia sẻ báo cáo, tab "Báo cáo nhóm" (**xong**) |
+| S6 | Tìm kiếm hybrid trên máy chủ (agent tìm được toàn kho nhóm khi đã đăng nhập), worker nhúng tuỳ chọn, tìm báo cáo nhóm (**xong**) |
+| S7 | Tài liệu triển khai VPS, sao lưu/khôi phục thử, rà soát bảo mật, E2E hai máy (**xong phần trong repo**; còn triển khai thật) |
 
 Quyết định kiến trúc: [`docs/adr/`](adr/). Giao thức: [`ipc-protocol.md`](ipc-protocol.md).

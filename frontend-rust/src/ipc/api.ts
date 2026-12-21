@@ -1,5 +1,5 @@
 // Typed calls to the sidecar routes the UI uses, and their React Query hooks.
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { useSidecarStore, isBackendUsable } from "../features/system/sidecarStore";
 import { apiRequest } from "./commands";
@@ -17,11 +17,13 @@ import type {
   PriceBarEOD,
   Report,
   ReportScope,
+  ReportShareStatus,
   ReportSummary,
   RunCreated,
   SettingsView,
   TeamPreferences,
   TeamQueued,
+  TeamReportListing,
   TeamStatus,
   TeamSyncResult,
   WatchlistItem,
@@ -76,6 +78,13 @@ export const api = {
   teamBackfill: () => apiRequest<TeamQueued>("POST", "/v1/team/outbox/backfill"),
   teamRetry: () => apiRequest<TeamQueued>("POST", "/v1/team/outbox/retry"),
   fetchOriginal: (id: string) => apiRequest<DocumentDetail>("POST", `/v1/team/documents/${id}/fetch`),
+  teamReports: (ticker?: string, q?: string) =>
+    apiRequest<TeamReportListing>("GET", "/v1/team/reports", { query: { ticker, q } }),
+  teamReport: (id: string) => apiRequest<Report>("GET", `/v1/team/reports/${id}`),
+  reportShare: (id: string) => apiRequest<ReportShareStatus>("GET", `/v1/team/reports/${id}/share`),
+  shareReport: (id: string) => apiRequest<ReportShareStatus>("POST", `/v1/team/reports/${id}/share`),
+  withdrawReport: (id: string) =>
+    apiRequest<ReportShareStatus>("DELETE", `/v1/team/reports/${id}/share`),
 };
 
 /** Query keys, so mutations can invalidate exactly what they change. */
@@ -98,6 +107,10 @@ export const keys = {
   secrets: ["secrets"] as const,
   teamStatus: ["team-status"] as const,
   teamSync: (ticker: string) => ["team-sync", ticker] as const,
+  teamReports: (ticker?: string, q?: string) => ["team-reports", ticker ?? "*", q ?? ""] as const,
+  allTeamReports: ["team-reports"] as const,
+  teamReport: (id: string) => ["team-report", id] as const,
+  reportShare: (id: string) => ["report-share", id] as const,
 };
 
 /** Queries run only while the backend answers. */
@@ -220,6 +233,38 @@ export function useTeamStatus() {
 export function useTeamSignedIn(): boolean {
   const status = useTeamStatus();
   return status.data !== undefined && status.data.state !== "off";
+}
+
+/** What members shared, or those with every word of `q` (only asked while signed in). */
+export function useTeamReports(ticker: string | undefined, enabled: boolean, q?: string) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.teamReports(ticker, q),
+    queryFn: () => api.teamReports(ticker, q),
+    enabled: ready && enabled,
+    placeholderData: keepPreviousData, // no flash of "loading" while typing
+  });
+}
+
+export function useTeamReport(id: string | null) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.teamReport(id ?? ""),
+    queryFn: () => api.teamReport(id ?? ""),
+    enabled: ready && id !== null,
+    retry: false,
+  });
+}
+
+/** Where one of this machine's reports stands on the team server; polled while it is queued. */
+export function useReportShare(id: string, enabled: boolean) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.reportShare(id),
+    queryFn: () => api.reportShare(id),
+    enabled: ready && enabled,
+    refetchInterval: (query) => (query.state.data?.state === "queued" ? 2_000 : false),
+  });
 }
 
 /** After an ingest/index task: everything derived from documents may have changed. */

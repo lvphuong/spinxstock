@@ -16,12 +16,13 @@ from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import ConfigDict, Field, JsonValue, SecretStr
+from pydantic import ConfigDict, Field, JsonValue, SecretStr, model_validator
 
-from spinx_contracts.common import ContractModel, Sha256Hex, Ticker
-from spinx_contracts.documents import DocumentMeta
+from spinx_contracts.common import ContractModel, PeriodId, Sha256Hex, Ticker
+from spinx_contracts.documents import DocumentMeta, DocumentType
 from spinx_contracts.financials import FinancialFact
 from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
+from spinx_contracts.report import Report, ReportAuthor
 
 #: Version of the team server API. Every request except ``GET /meta`` sends it in
 #: :data:`PROTOCOL_HEADER`; the server refuses any other value.
@@ -38,6 +39,13 @@ MAX_VECTOR_DIM = 4_096
 MAX_OCR_PAGES_PER_REQUEST = 200
 MAX_MARKET_ROWS = 5_000  # sessions per upload (20 years of trading days)
 MAX_MARKET_DAYS = 3_700  # calendar days per read
+MAX_REPORT_DOCUMENTS = MAX_CHECK_BATCH  # documents one shared report may cite
+MAX_REPORT_LIST = 500
+MAX_SEARCH_HITS = 30
+MAX_SEARCH_FILTER = 50  # tickers, document types or periods in one search
+#: An embedding model's name as the app writes it (``api:voyage/voyage-4@1024``,
+#: ``local:ollama/bge-m3``). Printable ASCII only: members send it, admins read it in a terminal.
+MODEL_ID_PATTERN = r"^[A-Za-z0-9:/@._+-]{1,200}$"
 
 
 class TeamReply(ContractModel):
@@ -60,6 +68,11 @@ class TeamFeatures(TeamReply):
         default_factory=list, description="Các model embedding máy chủ có vector."
     )
     search: bool = Field(default=False, description="Có POST /search (tìm toàn kho).")
+    embedding_model: str | None = Field(
+        default=None,
+        description="Model embedding máy chủ tự chạy (tuỳ chọn): máy chủ tự nhúng câu tìm kiếm "
+        "và tạo vector cho các đoạn văn chưa có vector của model này.",
+    )
 
 
 class TeamLimits(TeamReply):
@@ -222,7 +235,7 @@ class VectorSetUpload(ContractModel):
 
     chunker_version: int = Field(ge=1)
     chunk_set_sha256: Sha256Hex = Field(description="chunk_set_digest của bộ đoạn văn đã nhúng.")
-    model_id: str = Field(min_length=1, max_length=200)
+    model_id: str = Field(pattern=MODEL_ID_PATTERN)
     dim: int = Field(ge=1, le=MAX_VECTOR_DIM)
     vectors: list[VectorItem] = Field(min_length=1, max_length=MAX_CHUNKS)
 
@@ -318,6 +331,109 @@ class ProfileDownload(TeamReply):
 
 
 # --------------------------------------------------------------------------------------------
+# Analysis reports members chose to share. A report never changes once shared: its author (or an
+# admin) may withdraw it, and to correct it shares a new one. Every document its citations point
+# to must be on the server first, so whoever opens the report can open its sources.
+# --------------------------------------------------------------------------------------------
+
+
+class ReportShare(ContractModel):
+    """``POST /reports``. Sharing the same report again is a no-op; the author, set by the
+    server from the token, is left out (``report.author`` is ignored)."""
+
+    report: Report
+
+
+class TeamReportSummary(TeamReply):
+    id: str
+    ticker: Ticker | None = None
+    title: str
+    created_at: datetime = Field(description="Lúc báo cáo được viết.")
+    shared_at: datetime | None = Field(
+        default=None, description="Lúc chia sẻ; null = bản lưu trên máy, máy chủ không trả lời."
+    )
+    provider: str
+    model: str
+    grounding_passed: bool
+    citation_count: int = Field(ge=0)
+    author: ReportAuthor
+
+
+class TeamReportList(TeamReply):
+    """``GET /reports?ticker=&author=&since=&limit=``: newest shared first."""
+
+    reports: list[TeamReportSummary]
+
+
+class TeamReportDownload(TeamReply):
+    """``GET /reports/{id}`` (404 once withdrawn): ``report.author`` is the member who shared it."""
+
+    report: Report
+    shared_at: datetime
+
+
+# --------------------------------------------------------------------------------------------
+# Search over every member's documents. Keyword search runs on the folded text
+# (:func:`spinx_contracts.text.fold`, as in the app); vectors are compared only within one
+# embedding model. The two rankings are merged with reciprocal rank fusion, as in the app.
+# --------------------------------------------------------------------------------------------
+
+
+class SearchMatch(StrEnum):
+    KEYWORD = "keyword"
+    VECTOR = "vector"
+
+
+class TeamSearchRequest(ContractModel):
+    """``POST /search``: hybrid search over every member's documents (keyword on folded text,
+    plus cosine similarity when the server has vectors of ``model_id``), merged with RRF."""
+
+    query: str = Field(min_length=2, max_length=300)
+    model_id: str | None = Field(
+        default=None,
+        pattern=MODEL_ID_PATTERN,
+        description="Model đã nhúng query_vector; chỉ so với vector cùng model.",
+    )
+    query_vector: str | None = Field(
+        default=None, description="base64 của float32 little-endian: câu tìm kiếm đã nhúng."
+    )
+    tickers: list[Ticker] = Field(default_factory=list, max_length=MAX_SEARCH_FILTER)
+    doc_types: list[DocumentType] = Field(default_factory=list, max_length=MAX_SEARCH_FILTER)
+    periods: list[PeriodId] = Field(default_factory=list, max_length=MAX_SEARCH_FILTER)
+    k: int = Field(default=8, ge=1, le=MAX_SEARCH_HITS)
+
+    @model_validator(mode="after")
+    def _vector_with_model(self) -> TeamSearchRequest:
+        if (self.model_id is None) != (self.query_vector is None):
+            raise ValueError("model_id và query_vector phải đi cùng nhau")
+        return self
+
+
+class TeamSearchHit(TeamReply):
+    document_id: Sha256Hex
+    file_name: str
+    ticker: str | None = None
+    doc_type: DocumentType
+    period: str | None = None
+    seq: int
+    page: int
+    printed_page: str | None = None
+    heading: str | None = None
+    text: str
+    score: float
+    matched_by: list[SearchMatch]
+    uploaded_by: str | None = Field(default=None, description="Người đưa tài liệu lên.")
+
+
+class TeamSearchResult(TeamReply):
+    hits: list[TeamSearchHit]
+    vector_model: str | None = Field(
+        default=None, description="Model của phần tìm theo nghĩa; trống: chỉ tìm theo từ khoá."
+    )
+    notes: list[str] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------------------------
 # Sidecar ↔ app: the team server as the desktop app sees it. Login and logout go through the
 # Rust core only (it stores the token); the webview gets a TeamStatus, never the token.
 # --------------------------------------------------------------------------------------------
@@ -346,6 +462,9 @@ class TeamStatus(ContractModel):
         default=None,
         description="Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ.",
     )
+    auto_share_reports: bool = Field(
+        default=False, description="Tự chia sẻ báo cáo phân tích mới (kèm câu hỏi và nguồn)."
+    )
     outbox_pending: int = Field(default=0, ge=0, description="Mục đang chờ tải lên.")
     outbox_failed: int = Field(default=0, ge=0, description="Mục máy chủ từ chối, cần xem lại.")
     last_error: str | None = None
@@ -371,6 +490,7 @@ class TeamPreferences(ContractModel):
 
     upload_documents: bool | None = None
     upload_market: bool | None = None
+    auto_share_reports: bool | None = None
 
 
 class TeamSyncResult(ContractModel):
@@ -386,3 +506,29 @@ class TeamSyncResult(ContractModel):
 
 class TeamQueued(ContractModel):
     queued: int = Field(ge=0)
+
+
+class ReportShareState(StrEnum):
+    NOT_SHARED = "not_shared"
+    QUEUED = "queued"  # waits in the upload queue (with the documents it cites)
+    SHARED = "shared"
+    FAILED = "failed"  # the server refused it; see ``error``
+
+
+class ReportShareStatus(ContractModel):
+    """``/v1/team/reports/{id}/share``: where one of this machine's reports stands on the
+    server it is signed in to."""
+
+    report_id: str
+    state: ReportShareState
+    shared_at: datetime | None = None
+    error: str | None = None
+
+
+class TeamReportListing(ContractModel):
+    """``GET /v1/team/reports``: what members shared. When the server does not answer, the
+    reports opened before on this machine (``shared_at`` null) and the reason in ``message``."""
+
+    state: TeamState
+    reports: list[TeamReportSummary]
+    message: str | None = None

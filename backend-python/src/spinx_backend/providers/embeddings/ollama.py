@@ -8,8 +8,7 @@ from typing import Literal
 import httpx
 
 from spinx_backend.providers.embeddings.base import EmbeddingError
-
-KNOWN_DIMS = {"bge-m3": 1024, "nomic-embed-text": 768, "mxbai-embed-large": 1024}
+from spinx_contracts.embedding import OLLAMA_DIMS, ollama_model_id
 
 
 class OllamaEmbeddings:
@@ -23,7 +22,7 @@ class OllamaEmbeddings:
     ) -> None:
         self._model = model
         self._base = base_url.rstrip("/")
-        self._dim = dim or KNOWN_DIMS.get(model.split(":")[0])
+        self._dim = dim or OLLAMA_DIMS.get(model.split(":")[0])
         self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=5.0))
 
     @property
@@ -32,7 +31,7 @@ class OllamaEmbeddings:
 
     @property
     def model_id(self) -> str:
-        return f"local:ollama/{self._model}"
+        return ollama_model_id(self._model)
 
     @property
     def dim(self) -> int:

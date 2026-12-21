@@ -10,8 +10,10 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import hashlib
+import json
 import os
 import secrets
+import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -23,24 +25,37 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import insert, make_url, text
 
+from spinx_backend.agent.citations import CitationRegistry
+from spinx_backend.agent.tools import ToolContext, enabled_tools, run_tool
 from spinx_backend.app import create_app as create_sidecar
 from spinx_backend.config import AppSettings
 from spinx_backend.documents.layout import PageText
 from spinx_backend.runtime import Runtime
 from spinx_backend.tasks.manager import TaskManager
 from spinx_backend.team.client import TeamClient
+from spinx_backend.team.search import search_team
 from spinx_backend.team.service import TeamService
-from spinx_contracts.documents import DocumentMeta, DocumentType, IngestStatus
+from spinx_contracts.documents import (
+    EXTRACTOR_VERSION,
+    DocumentMeta,
+    DocumentOrigin,
+    DocumentType,
+    IngestStatus,
+)
 from spinx_contracts.market import MarketStatus, last_final_session
+from spinx_contracts.report import Report
 from spinx_contracts.team import (
     ChunkSetUpload,
     FactSetUpload,
     LoginRequest,
     OcrPage,
     PageSetUpload,
+    ReportShareStatus,
+    SearchMatch,
     TeamChunk,
     TeamLoginResult,
     TeamQueued,
+    TeamReportListing,
     TeamRole,
     TeamStatus,
     TeamSyncResult,
@@ -112,6 +127,7 @@ async def server(database_url: str, tmp_path: Path) -> AsyncIterator[FastAPI]:
         log_json=False,
         log_level="warning",
         blob_dir=tmp_path / "server-blobs",
+        max_extractor_version=2,  # as if apps with a newer extractor were already out
     )
     app = spinx_server_app.create_app(settings)
     async with app.router.lifespan_context(app):
@@ -277,6 +293,19 @@ async def test_two_machines_share_a_document(
     assert labels[facts[0].id].original_text == "đã sửa ở v2"
     assert b.runtime.chunks().chunk_count(doc_id) == item["index"]["chunks"]  # index kept
 
+    # A read the file itself: only an extractor its app knows may replace those numbers
+    assert EXTRACTOR_VERSION < 2
+    own = TeamSyncResult.model_validate(
+        (await a.client.post("/v1/team/sync/ABC", params={"force": "true"})).json()
+    )
+    assert own.updated == 0
+    meta_a = a.runtime.database().get_document(doc_id)
+    assert meta_a is not None
+    assert meta_a.extractor_version == EXTRACTOR_VERSION
+    assert all(
+        f.original_text != "đã sửa ở v2" for f in a.runtime.database().document_facts(doc_id)
+    )
+
 
 async def test_reader_uploads_are_refused_and_kept(
     machines: Callable[[str], Machine], tmp_path: Path
@@ -297,28 +326,33 @@ async def _failed(machine: Machine) -> bool:
     return machine.team.store.counts()[1] == 1
 
 
-async def test_team_pdf_page_downloads_original_and_ocr(
-    server: FastAPI, machines: Callable[[str], Machine], tmp_path: Path
-) -> None:
-    pdf_path = tmp_path / "XYZ.pdf"
+def _pdf_document(tmp_path: Path, ticker: str = "XYZ") -> tuple[Path, DocumentMeta]:
+    pdf_path = tmp_path / f"{ticker}.pdf"
     with pymupdf.open() as pdf:  # type: ignore[no-untyped-call]
         pdf.new_page().insert_text((72, 72), "Tong cong tai san")
         pdf.new_page()
         pdf.save(pdf_path)
     data = pdf_path.read_bytes()
-    doc_id = hashlib.sha256(data).hexdigest()
     meta = DocumentMeta(
-        id=doc_id,
-        file_name="XYZ_BCTC_2025.pdf",
+        id=hashlib.sha256(data).hexdigest(),
+        file_name=f"{ticker}_BCTC_2025.pdf",
         mime_type="application/pdf",
         size_bytes=len(data),
         page_count=2,
         doc_type=DocumentType.BCTC_ANNUAL,
-        ticker="XYZ",
+        ticker=ticker,
         period="2025FY",
         ingest_status=IngestStatus.DONE,
         uploaded_at=dt.datetime(2026, 12, 19, tzinfo=dt.UTC),
     )
+    return pdf_path, meta
+
+
+async def test_team_pdf_page_downloads_original_and_ocr(
+    server: FastAPI, machines: Callable[[str], Machine], tmp_path: Path
+) -> None:
+    pdf_path, meta = _pdf_document(tmp_path)
+    doc_id = meta.id
     page: dict[str, Any] = PageText.from_json(
         {
             "page_number": 1,
@@ -397,3 +431,115 @@ async def test_market_data_reaches_a_member_without_a_key(
         "ABC", b.runtime.database().prices("ABC", final - dt.timedelta(days=30), final)
     )
     assert (again.accepted, again.unchanged, again.conflicts) == (0, len(prices_a), 0)
+
+
+async def test_a_shared_report_opens_with_its_sources(
+    machines: Callable[[str], Machine], tmp_path: Path
+) -> None:
+    from tests.test_team_reports import make_report
+
+    report_id = "rpt_0123456789abcdef"
+    share = f"/v1/team/reports/{report_id}/share"
+    a, b = machines("a"), machines("b")
+    await a.login("alice")
+    # a PDF ingested on A (its row and its original), and a report citing page 1 of it
+    pdf_path, meta = _pdf_document(tmp_path)
+    store = a.runtime.documents()
+    store.root.mkdir(parents=True, exist_ok=True)
+    shutil.copy(pdf_path, store.root / f"{meta.id}.pdf")
+    a.runtime.database().save_document_facts(meta, [])
+    a.runtime.database().save_report(make_report(report_id, meta.id, ticker="XYZ"))
+
+    queued = ReportShareStatus.model_validate((await a.client.post(share)).json())
+    assert queued.state == "queued"
+    await until(lambda: _uploaded(a))
+    shared = ReportShareStatus.model_validate((await a.client.get(share)).json())
+    assert shared.state == "shared"
+    assert shared.shared_at is not None
+    assert (await a.team.client.check_documents([meta.id]))[0].has_file  # its source went first
+
+    await b.login("bob")
+    listing = TeamReportListing.model_validate(
+        (await b.client.get("/v1/team/reports", params={"ticker": "XYZ"})).json()
+    )
+    assert listing.state == "online"
+    assert [(r.id, r.author.username, r.author.display_name) for r in listing.reports] == [
+        (report_id, "alice", "Alice")
+    ]
+    opened = await b.client.get(f"/v1/team/reports/{report_id}")
+    assert opened.status_code == 200, opened.text
+    report = Report.model_validate(opened.json())
+    assert report.author is not None
+    assert report.author.username == "alice"
+    assert report.question == "Sức khoẻ tài chính?"
+    # the cited document came along, and its page opens (the original downloads on demand)
+    assert b.runtime.database().document_origins()[meta.id] == (DocumentOrigin.TEAM, "Alice")
+    page = await b.client.get(f"/v1/documents/{meta.id}/pages/1", params={"dpi": 72})
+    assert page.status_code == 200, page.text
+    assert page.content.startswith(b"\x89PNG")
+    assert (await b.client.get("/v1/reports")).json() == []  # not one of B's own
+
+    # B may neither share nor withdraw Alice's report
+    assert (await b.client.post(share)).status_code == 409
+    refused = await b.client.delete(share)
+    assert refused.status_code == 403
+
+    # Alice withdraws it: gone for B, copy included; then she shares it again
+    withdrawn = ReportShareStatus.model_validate((await a.client.delete(share)).json())
+    assert withdrawn.state == "not_shared"
+    assert (await b.client.get("/v1/team/reports")).json()["reports"] == []
+    assert b.runtime.database().get_report(report_id) is None  # the listing dropped B's copy
+    assert (await b.client.get(f"/v1/team/reports/{report_id}")).status_code == 404
+    await a.client.post(share)
+    await until(lambda: _uploaded(a))
+    again = (await b.client.get("/v1/team/reports")).json()["reports"]
+    assert [r["id"] for r in again] == [report_id]
+
+
+async def test_a_reader_cannot_share_reports(machines: Callable[[str], Machine]) -> None:
+    from tests.test_team_reports import make_report
+
+    c = machines("c")
+    await c.login("rita")
+    c.runtime.database().save_report(make_report())
+    refused = await c.client.post("/v1/team/reports/rpt_0123456789abcdef/share")
+    assert refused.status_code == 403
+
+
+async def test_the_agent_searches_every_members_documents(
+    machines: Callable[[str], Machine], tmp_path: Path
+) -> None:
+    a, b = machines("a"), machines("b")
+    await a.login("alice")
+    await _ingest(a.client, _workbook(tmp_path / "ABC_BCTC_2025.xlsx", one_sheet=False))
+    await until(lambda: _uploaded(a))
+    doc_id = (await a.client.get("/v1/documents")).json()[0]["meta"]["id"]
+
+    await b.login("bob")
+    assert b.team.features is not None
+    assert b.team.features.search
+    assert b.team.features.vector_models == [FakeEmbeddings().model_id]
+    assert b.runtime.database().document_origins() == {}  # B never opened ABC
+
+    search = next(t for t in enabled_tools(b.runtime) if t.name == "search_documents")
+    ctx = ToolContext(runtime=b.runtime, registry=CitationRegistry(), ticker="HPG")
+    output = await run_tool(search, ctx, {"query": "tài sản ngắn hạn", "scope": "team"})
+    data = json.loads(output.content)
+    assert not output.is_error, data
+    assert data["scope"] == "team"
+    assert data["results"]
+    assert {r["ticker"] for r in data["results"]} == {"ABC"}  # not narrowed to the session's HPG
+    assert {r["shared_by"] for r in data["results"]} == {"Alice"}
+    assert {getattr(s, "document_id", None) for s in output.sources} == {doc_id}
+    # same embedding model on both machines: the vector half ran too
+    direct = await search_team(b.team, "tài sản ngắn hạn")
+    assert direct.vector_model == FakeEmbeddings().model_id
+    assert any(SearchMatch.VECTOR in h.matched_by for h in direct.hits)
+    # the cited document is now on B, so its citations open
+    assert b.runtime.database().document_origins()[doc_id] == (DocumentOrigin.TEAM, "Alice")
+
+    # reports: found by their words on the server
+    listing = TeamReportListing.model_validate(
+        (await b.client.get("/v1/team/reports", params={"q": "không có từ này"})).json()
+    )
+    assert (listing.state, listing.reports) == ("online", [])

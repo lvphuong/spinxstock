@@ -116,6 +116,10 @@ class TeamSettings(SettingsModel):
         default=True,
         description="Tải lên giá, khối ngoại và hồ sơ lấy bằng key DNSE (máy chủ có thể tắt).",
     )
+    auto_share_reports: bool = Field(
+        default=False,
+        description="Tự chia sẻ mọi báo cáo phân tích mới, kèm câu hỏi và tài liệu được trích dẫn.",
+    )
     sync_ttl_min: int = Field(
         default=10, ge=1, le=1_440, description="Không hỏi lại máy chủ về một mã trong khoảng này."
     )

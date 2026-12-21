@@ -30,7 +30,6 @@ from pathlib import Path
 from typing import Any
 
 from spinx_backend.documents.assemble import RESTATED_NOTE
-from spinx_backend.documents.text import fold
 from spinx_contracts.common import Period, VerificationStatus
 from spinx_contracts.documents import DocumentMeta, DocumentOrigin
 from spinx_contracts.financials import (
@@ -41,6 +40,7 @@ from spinx_contracts.financials import (
 )
 from spinx_contracts.market import CompanyProfile, ForeignTradingDay, PriceBarEOD
 from spinx_contracts.report import Report
+from spinx_contracts.text import chunk_search_text
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -130,7 +130,7 @@ def database_path(data_dir: Path) -> Path:
 
 def fts_text(heading: str | None, text: str) -> str:
     """What the keyword index stores for a chunk: heading and body, folded (no diacritics)."""
-    return fold(f"{heading or ''} {text}")
+    return chunk_search_text(heading, text)
 
 
 def _rebuild_chunks_fts(conn: sqlite3.Connection) -> None:
@@ -183,10 +183,24 @@ def _team_tables(conn: sqlite3.Connection) -> None:
     )
 
 
+def _report_shares(conn: sqlite3.Connection) -> None:
+    """v4: which of this machine's reports are shared, per team server (signing in to another
+    server must not show them as shared there). Unused while the app runs on its own."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS team_report_shares (
+            server_url TEXT NOT NULL,
+            report_id TEXT NOT NULL,
+            shared_at TEXT NOT NULL,
+            PRIMARY KEY (server_url, report_id)
+        )"""
+    )
+
+
 #: Upgrade steps; step ``i`` (0-based) brings the database to version ``i + 2``.
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _rebuild_chunks_fts,
     _team_tables,
+    _report_shares,
 )
 SCHEMA_VERSION = 1 + len(_MIGRATIONS)
 
@@ -342,29 +356,56 @@ class Database:
 
     # ------------------------------------------------------------------ reports
 
-    def save_report(self, report: Report) -> None:
+    def save_report(
+        self,
+        report: Report,
+        *,
+        origin: DocumentOrigin = DocumentOrigin.LOCAL,
+        contributed_by: str | None = None,
+        synced_at: dt.datetime | None = None,
+    ) -> None:
+        """Insert or replace a report. ``origin = team``: a copy of a report another member
+        shared, kept to read it offline (never listed with this machine's own)."""
         with self._tx() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO reports (id, ticker, created_at, report_json) "
-                "VALUES (?, ?, ?, ?)",
-                (report.id, report.ticker, report.created_at.isoformat(), report.model_dump_json()),
+                "INSERT OR REPLACE INTO reports (id, ticker, created_at, report_json, origin, "
+                "contributed_by, remote_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    report.id,
+                    report.ticker,
+                    report.created_at.isoformat(),
+                    report.model_dump_json(),
+                    origin.value,
+                    contributed_by,
+                    synced_at.isoformat() if synced_at else None,
+                ),
             )
+
+    def report_origin(self, report_id: str) -> DocumentOrigin | None:
+        rows = self._query("SELECT origin FROM reports WHERE id = ?", (report_id,))
+        return DocumentOrigin(rows[0]["origin"]) if rows else None
 
     def get_report(self, report_id: str) -> Report | None:
         rows = self._query("SELECT report_json FROM reports WHERE id = ?", (report_id,))
         return Report.model_validate_json(rows[0]["report_json"]) if rows else None
 
-    def list_reports(self, ticker: str | None = None) -> list[Report]:
-        sql = "SELECT report_json FROM reports"
-        params: tuple[str, ...] = ()
+    def list_reports(
+        self, ticker: str | None = None, origin: DocumentOrigin = DocumentOrigin.LOCAL
+    ) -> list[Report]:
+        """Newest first: this machine's reports, or (``origin = team``) the copies of team
+        reports opened here."""
+        sql = "SELECT report_json FROM reports WHERE origin = ?"
+        params: tuple[str, ...] = (origin.value,)
         if ticker:
-            sql += " WHERE ticker = ?"
-            params = (ticker,)
+            sql += " AND ticker = ?"
+            params = (origin.value, ticker)
         rows = self._query(sql + " ORDER BY created_at DESC", params)
         return [Report.model_validate_json(r["report_json"]) for r in rows]
 
     def delete_report(self, report_id: str) -> bool:
+        """Delete the local copy. A shared report stays on the team server."""
         with self._tx() as conn:
+            conn.execute("DELETE FROM team_report_shares WHERE report_id = ?", (report_id,))
             return conn.execute("DELETE FROM reports WHERE id = ?", (report_id,)).rowcount > 0
 
     # ------------------------------------------------------------------ watchlist

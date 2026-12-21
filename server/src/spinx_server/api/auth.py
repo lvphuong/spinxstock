@@ -5,7 +5,10 @@ Brute-force protection, shared by every uvicorn worker through ``login_attempts`
   since its last successful sign-in), an address after ``login_max_failures_per_ip``;
 - each failure makes the next attempt for that username wait longer;
 - unknown usernames cost the same time and get the same answer as wrong passwords;
-- attempts made while locked are not counted, so an attacker cannot keep a user locked forever.
+- attempts made while locked are not counted, so an attacker cannot keep a user locked forever;
+- an attempt is counted (as a failure) before its password is checked, under a lock per username
+  and per address, so guesses sent in parallel count against each other instead of all passing
+  the check made before any of them was recorded.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from spinx_server.security import (
 router = APIRouter(dependencies=[Depends(check_protocol)])
 
 BAD_CREDENTIALS = "Sai tên đăng nhập hoặc mật khẩu."
+LOCK_PREFIX = "spinx-login:"
 ATTEMPTS_KEPT = timedelta(days=1)
 
 
@@ -97,19 +101,35 @@ async def login(
     now = datetime.now(UTC)
     window = timedelta(minutes=settings.login_window_minutes)
 
-    async with engine.connect() as conn:
+    async with engine.begin() as conn:
+        # always the username's lock first, then the address's: no two requests wait on each other
+        # in opposite order
+        for key in (f"user:{username.lower()}", f"ip:{ip}" if ip is not None else None):
+            if key is not None:
+                await conn.execute(
+                    select(func.pg_advisory_xact_lock(func.hashtextextended(LOCK_PREFIX + key, 0)))
+                )
         user_failures, user_oldest, ip_failures, ip_oldest = await _failures(
             conn, username, ip, now - window
         )
-    locked = [
-        oldest
-        for count, limit, oldest in (
-            (user_failures, settings.login_max_failures_per_user, user_oldest),
-            (ip_failures, settings.login_max_failures_per_ip, ip_oldest),
-        )
-        if count >= limit and oldest is not None
-    ]
-    if locked:
+        locked = [
+            oldest
+            for count, limit, oldest in (
+                (user_failures, settings.login_max_failures_per_user, user_oldest),
+                (ip_failures, settings.login_max_failures_per_ip, ip_oldest),
+            )
+            if count >= limit and oldest is not None
+        ]
+        attempt_id = None
+        if not locked:  # counted as a failure until the password proves right
+            attempt_id = (
+                await conn.execute(
+                    insert(login_attempts)
+                    .values(username=username, ip=ip, at=now, ok=False)
+                    .returning(login_attempts.c.id)
+                )
+            ).scalar_one()
+    if attempt_id is None:
         retry_after = max(1, math.ceil((max(locked) + window - now).total_seconds()))
         raise ApiError(
             429,
@@ -134,7 +154,10 @@ async def login(
         ok = False
 
     async with engine.begin() as conn:
-        await conn.execute(insert(login_attempts).values(username=username, ip=ip, at=now, ok=ok))
+        if ok:
+            await conn.execute(
+                update(login_attempts).where(login_attempts.c.id == attempt_id).values(ok=True)
+            )
         await conn.execute(delete(login_attempts).where(login_attempts.c.at < now - ATTEMPTS_KEPT))
         if not ok:
             await audit(

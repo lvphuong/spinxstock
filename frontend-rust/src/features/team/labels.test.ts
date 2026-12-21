@@ -4,6 +4,7 @@ import type { TeamStatus } from "../../ipc/generated/contracts";
 import { serverLabel } from "./labels";
 
 const status = (patch: Partial<TeamStatus>): TeamStatus => ({
+  auto_share_reports: false,
   last_error: null,
   market_shared: null,
   outbox_failed: 0,

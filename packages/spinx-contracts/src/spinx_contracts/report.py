@@ -9,7 +9,15 @@ from typing import Annotated
 from pydantic import Field, StringConstraints
 
 from spinx_contracts.agent import Usage
-from spinx_contracts.common import ContractModel, DecimalStr, PeriodId, SourceRef, Ticker
+from spinx_contracts.common import (
+    ContractModel,
+    DecimalStr,
+    DocumentSource,
+    PeriodId,
+    SourceRef,
+    Ticker,
+)
+from spinx_contracts.text import fold
 
 DISCLAIMER_VI = (
     "Báo cáo được tạo tự động, chỉ phục vụ mục đích nghiên cứu và tham khảo cá nhân, "
@@ -19,6 +27,9 @@ DISCLAIMER_VI = (
 )
 
 CitationId = Annotated[str, StringConstraints(pattern=r"^c\d+$")]
+#: Ids the analysis task gives its reports (``rpt_`` and 16 hex digits).
+REPORT_ID_PATTERN = r"^rpt_[0-9a-f]{16}$"
+ReportId = Annotated[str, StringConstraints(pattern=REPORT_ID_PATTERN)]
 
 
 class QuantityKind(StrEnum):
@@ -127,6 +138,27 @@ class Report(ContractModel):
     app_version: str | None = None
     author: ReportAuthor | None = Field(
         default=None, description="Người chia sẻ (báo cáo nhóm); null = báo cáo của máy này."
+    )
+
+
+def report_search_text(report: Report) -> str:
+    """What a shared report is found by (title, question and the three sections), folded like
+    the documents' keyword index."""
+    parts = (
+        report.title,
+        report.question or "",
+        report.facts.markdown,
+        report.analysis.markdown,
+        report.risks_disclaimer.markdown,
+    )
+    return fold(" ".join(parts))
+
+
+def cited_document_ids(report: Report) -> list[str]:
+    """The documents a report's citations point to (sorted, once each): what a reader needs to
+    open them. Computed sources need none (their inputs are facts, shown as a count)."""
+    return sorted(
+        {c.source.document_id for c in report.citations if isinstance(c.source, DocumentSource)}
     )
 
 

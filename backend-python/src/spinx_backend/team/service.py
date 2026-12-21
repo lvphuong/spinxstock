@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,7 @@ from spinx_backend.team.uploads import run_outbox
 from spinx_contracts.common import ErrorCode
 from spinx_contracts.team import (
     LoginRequest,
+    TeamFeatures,
     TeamLoginRequest,
     TeamLoginResult,
     TeamServerInfo,
@@ -71,6 +73,8 @@ class TeamService:
         self.server_name: str | None = None
         #: The server's market-data switch (``/meta``); None until it answered.
         self.market_shared: bool | None = None
+        #: What the server offers (``/meta``): search, the embedding models it has vectors of.
+        self.features: TeamFeatures | None = None
         self.market = TeamMarket(self)
         self.last_error: str | None = None
         self._checked_at: float | None = None
@@ -78,6 +82,7 @@ class TeamService:
         self._worker: asyncio.Task[None] | None = None
         self._ticker_locks: dict[str, asyncio.Lock] = {}
         self._fetches: dict[str, asyncio.Task[Path]] = {}
+        self._background: set[asyncio.Task[object]] = set()
 
     @property
     def settings(self) -> TeamSettings:
@@ -119,6 +124,7 @@ class TeamService:
             check_compatible(info)
             self.server_name = info.name
             self.market_shared = info.features.share_market_data
+            self.features = info.features
             self.user = (await self.client.me()).user
         except TeamError as exc:
             self.note(exc)
@@ -129,6 +135,7 @@ class TeamService:
         self.user = user
         self.server_name = info.name
         self.market_shared = info.features.share_market_data
+        self.features = info.features
         self._checked_at = time.monotonic()
         self.note_ok()
 
@@ -143,6 +150,7 @@ class TeamService:
             upload_documents=self.settings.upload_documents,
             upload_market=self.settings.upload_market,
             market_shared=self.market_shared,
+            auto_share_reports=self.settings.auto_share_reports,
             outbox_pending=pending,
             outbox_failed=failed,
             last_error=self.last_error or (self.store.last_failure() if failed else None),
@@ -178,8 +186,23 @@ class TeamService:
             task.add_done_callback(lambda _t: self._fetches.pop(document_id, None))
         return await asyncio.shield(task)
 
+    def spawn(self, work: Coroutine[object, object, object]) -> asyncio.Task[object]:
+        """Run work that should finish even if its caller stops waiting (kept until done,
+        cancelled at sign-out)."""
+        task: asyncio.Task[object] = asyncio.create_task(work)
+        self._background.add(task)
+        task.add_done_callback(self._finished)
+        return task
+
+    def _finished(self, task: asyncio.Task[object]) -> None:
+        self._background.discard(task)
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            log.warning("team_background_failed", error=str(exc))
+
     async def aclose(self) -> None:
-        tasks = [t for t in (self._worker, *self._fetches.values()) if t is not None]
+        tasks = [
+            t for t in (self._worker, *self._fetches.values(), *self._background) if t is not None
+        ]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -197,6 +220,7 @@ def off_status(settings: TeamSettings) -> TeamStatus:
         server_url=settings.server_url or None,
         upload_documents=settings.upload_documents,
         upload_market=settings.upload_market,
+        auto_share_reports=settings.auto_share_reports,
     )
 
 

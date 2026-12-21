@@ -34,6 +34,7 @@ from spinx_contracts.documents import DocumentMeta
 from spinx_contracts.financials import FinancialFact
 from spinx_contracts.team import (
     MAX_OCR_PAGES_PER_REQUEST,
+    MODEL_ID_PATTERN,
     ChunkSetDownload,
     ChunkSetUpload,
     DocumentCheckRequest,
@@ -52,6 +53,7 @@ from spinx_contracts.team import (
     VectorSetUpload,
     chunk_set_digest,
 )
+from spinx_contracts.text import chunk_search_text
 from spinx_server.audit import audit
 from spinx_server.blobstore import BlobError, BlobStore, BlobTooLargeError
 from spinx_server.db import (
@@ -358,10 +360,19 @@ async def put_fact_set(
     extractor_version: Annotated[int, PathParam(ge=1, le=100_000)],
     body: FactSetUpload,
     session: Uploader,
+    settings: SettingsDep,
     engine: EngineDep,
     request: Request,
     response: Response,
 ) -> PutResult:
+    if extractor_version > settings.max_extractor_version:
+        # a newer version replaces the facts on every machine: only versions an app has
+        raise ApiError(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            f"Bộ bóc tách phiên bản {extractor_version} mới hơn máy chủ nhóm biết (tối đa "
+            f"{settings.max_extractor_version}). Cần cập nhật máy chủ nhóm.",
+        )
     payload_hash = _payload_hash(body)
     async with engine.begin() as conn:
         meta = await _document(conn, sha256)
@@ -536,6 +547,7 @@ async def put_chunks(
                     "printed_page": c.printed_page,
                     "heading": c.heading,
                     "text": c.text,
+                    "folded": chunk_search_text(c.heading, c.text),
                 }
                 for c in body.chunks
             ],
@@ -688,7 +700,7 @@ async def get_chunks(
     sha256: DocSha,
     _session: SessionDep,
     engine: EngineDep,
-    model_id: Annotated[str | None, Query(max_length=200)] = None,
+    model_id: Annotated[str | None, Query(pattern=MODEL_ID_PATTERN)] = None,
 ) -> ChunkSetDownload:
     async with engine.connect() as conn:
         await _document(conn, sha256)

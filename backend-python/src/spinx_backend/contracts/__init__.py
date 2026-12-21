@@ -44,10 +44,12 @@ from spinx_contracts.system import (
     SidecarStatus,
 )
 from spinx_contracts.team import (
+    ReportShareStatus,
     TeamLoginRequest,
     TeamLoginResult,
     TeamPreferences,
     TeamQueued,
+    TeamReportListing,
     TeamStatus,
     TeamSyncResult,
 )
@@ -96,6 +98,8 @@ OUTPUT_MODELS: tuple[type[BaseModel], ...] = (
     TeamLoginResult,
     TeamSyncResult,
     TeamQueued,
+    TeamReportListing,
+    ReportShareStatus,
 )
 
 __all__ = ["INPUT_MODELS", "OUTPUT_MODELS"]

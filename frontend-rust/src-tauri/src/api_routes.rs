@@ -75,6 +75,38 @@ const ROUTES: &[(HttpMethod, &[Seg])] = &[
         &[Lit("v1"), Lit("team"), Lit("outbox"), Lit("backfill")],
     ),
     (Post, &[Lit("v1"), Lit("team"), Lit("outbox"), Lit("retry")]),
+    (Get, &[Lit("v1"), Lit("team"), Lit("reports")]),
+    (Get, &[Lit("v1"), Lit("team"), Lit("reports"), ReportId]),
+    (
+        Get,
+        &[
+            Lit("v1"),
+            Lit("team"),
+            Lit("reports"),
+            ReportId,
+            Lit("share"),
+        ],
+    ),
+    (
+        Post,
+        &[
+            Lit("v1"),
+            Lit("team"),
+            Lit("reports"),
+            ReportId,
+            Lit("share"),
+        ],
+    ),
+    (
+        Delete,
+        &[
+            Lit("v1"),
+            Lit("team"),
+            Lit("reports"),
+            ReportId,
+            Lit("share"),
+        ],
+    ),
     (
         Post,
         &[
@@ -227,6 +259,17 @@ mod tests {
             check_route(Post, &format!("/v1/team/documents/{DOC}/fetch")),
             Ok(())
         );
+        assert_eq!(check_route(Get, "/v1/team/reports"), Ok(()));
+        assert_eq!(
+            check_route(Get, "/v1/team/reports/rpt_0123456789abcdef"),
+            Ok(())
+        );
+        for method in [Get, Post, Delete] {
+            assert_eq!(
+                check_route(method, "/v1/team/reports/rpt_0123456789abcdef/share"),
+                Ok(())
+            );
+        }
     }
 
     #[test]
@@ -245,6 +288,9 @@ mod tests {
         }
         assert!(check_route(Post, "/v1/team/sync/hpg").is_err());
         assert!(check_route(Post, "/v1/team/documents/ABC/fetch").is_err());
+        assert!(check_route(Put, "/v1/team/reports/rpt_0123456789abcdef/share").is_err());
+        assert!(check_route(Delete, "/v1/team/reports/rpt_0123456789abcdef").is_err());
+        assert!(check_route(Post, "/v1/team/reports/rpt_XYZ/share").is_err());
     }
 
     #[test]

@@ -56,7 +56,7 @@ export interface AppSession {
   close: () => Promise<{ exitCode: number | null; sidecarPid: number | null; appLog: string }>;
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = net.createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as net.AddressInfo;
@@ -64,7 +64,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-async function waitFor<T>(what: string, timeoutMs: number, probe: () => Promise<T | null>): Promise<T> {
+export async function waitFor<T>(what: string, timeoutMs: number, probe: () => Promise<T | null>): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await probe().catch(() => null);
@@ -100,7 +100,19 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-export async function launchApp(options: { pickFiles: string[] }): Promise<AppSession> {
+/** The sidecar from source (backend-python/.venv), for a release build made without the
+ * PyInstaller sidecar (`pnpm tauri build --no-bundle`). */
+export function sourceBackendCmd(): string[] {
+  const python = path.join(REPO, "backend-python", ".venv", "Scripts", "python.exe");
+  if (!existsSync(python)) throw new Error(`Không thấy ${python}: chạy uv sync trong backend-python`);
+  return [python, "-m", "spinx_backend"];
+}
+
+export async function launchApp(options: {
+  pickFiles: string[];
+  /** Sidecar command line; default SPINX_E2E_BACKEND_CMD, else the app's own sidecar. */
+  backendCmd?: string[];
+}): Promise<AppSession> {
   const exe = appExecutable();
   if (!existsSync(exe)) {
     throw new Error(`Không thấy ${exe}: chạy scripts/build-release.ps1 hoặc đặt SPINX_E2E_APP`);
@@ -124,6 +136,7 @@ export async function launchApp(options: { pickFiles: string[] }): Promise<AppSe
     WEBVIEW2_USER_DATA_FOLDER: path.join(root, "webview"),
   };
   if (process.env.SPINX_E2E_BACKEND_CMD) env.SPINX_BACKEND_CMD = process.env.SPINX_E2E_BACKEND_CMD;
+  else if (options.backendCmd) env.SPINX_BACKEND_CMD = JSON.stringify(options.backendCmd);
 
   const log = createWriteStream(path.join(root, "app-stderr.log"));
   const proc: ChildProcess = spawn(exe, [], { env, stdio: ["ignore", "ignore", "pipe"] });

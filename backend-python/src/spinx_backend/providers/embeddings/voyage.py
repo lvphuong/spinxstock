@@ -13,6 +13,7 @@ import httpx
 from pydantic import SecretStr
 
 from spinx_backend.providers.embeddings.base import EmbeddingError
+from spinx_contracts.embedding import voyage_model_id
 
 VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
 
@@ -37,7 +38,7 @@ class VoyageEmbeddings:
 
     @property
     def model_id(self) -> str:
-        return f"api:voyage/{self._model}@{self._dim}"
+        return voyage_model_id(self._model, self._dim)
 
     @property
     def dim(self) -> int:

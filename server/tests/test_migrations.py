@@ -5,17 +5,22 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import asyncpg
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.engine import Connection
 
-from spinx_server.db import make_engine, metadata
+from spinx_contracts.report import Report, report_search_text
+from spinx_contracts.text import chunk_search_text
+from spinx_server.db import chunk_sets, chunks, documents, make_engine, metadata, reports, users
 from spinx_server.migrate import downgrade, upgrade
 from tests.conftest import _plain, admin_execute, create_database, drop_database
+from tests.test_documents import SHA, meta_for
+from tests.test_reports import report
 
 
 @pytest.fixture
@@ -106,3 +111,82 @@ def test_api_role_can_append_to_the_audit_log_but_not_rewrite_it(
             await conn.close()
 
     asyncio.run(as_app_role())
+
+
+def test_search_migration_folds_the_rows_already_stored(fresh_url: str) -> None:
+    """0005 folds existing chunks and reports in Python, exactly as the API does from then on."""
+    upgrade(fresh_url, "0004")
+    shared = report("rpt_00000000000000aa", SHA, title="Rủi ro NỢ VAY")["report"]
+
+    async def fill() -> None:
+        engine = make_engine(fresh_url)
+        try:
+            async with engine.begin() as conn:
+                user_id = (
+                    await conn.execute(
+                        insert(users)
+                        .values(username="alice", password_hash="x", role="member")
+                        .returning(users.c.id)
+                    )
+                ).scalar_one()
+                await conn.execute(
+                    insert(documents).values(
+                        sha256=SHA, ticker="HPG", doc_type="bctc_quarterly", size_bytes=1,
+                        meta=meta_for()["meta"],
+                    )
+                )  # fmt: skip
+                set_id = (
+                    await conn.execute(
+                        insert(chunk_sets)
+                        .values(document_sha256=SHA, chunker_version=1, content_sha256="x",
+                                chunk_count=1)
+                        .returning(chunk_sets.c.id)
+                    )
+                ).scalar_one()  # fmt: skip
+                await conn.execute(
+                    insert(chunks).values(
+                        chunk_set_id=set_id, seq=0, document_sha256=SHA, page=1,
+                        heading="Thuyết minh", text="Nợ vay ngắn hạn",
+                    )
+                )  # fmt: skip
+                await conn.execute(
+                    insert(reports).values(
+                        id=shared["id"], ticker="HPG", title=shared["title"], author_id=user_id,
+                        created_at=datetime(2026, 12, 19, tzinfo=UTC), provider="anthropic",
+                        model="m", grounding_passed=True, citation_count=1, report=shared,
+                    )
+                )  # fmt: skip
+        finally:
+            await engine.dispose()
+
+    async def read() -> tuple[str, bool, str, bool]:
+        engine = make_engine(fresh_url)
+        try:
+            async with engine.connect() as conn:
+                chunk = (
+                    await conn.execute(
+                        text(
+                            "SELECT folded, tsv @@ to_tsquery('simple', 'no & vay') AS hit "
+                            "FROM chunks"
+                        )
+                    )
+                ).one()
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT folded, tsv @@ to_tsquery('simple', 'rui & ro') AS hit "
+                            "FROM reports"
+                        )
+                    )
+                ).one()
+                return chunk.folded, chunk.hit, row.folded, row.hit
+        finally:
+            await engine.dispose()
+
+    asyncio.run(fill())
+    upgrade(fresh_url)
+    chunk_folded, chunk_hit, report_folded, report_hit = asyncio.run(read())
+    assert chunk_folded == chunk_search_text("Thuyết minh", "Nợ vay ngắn hạn")
+    assert chunk_hit
+    assert report_folded == report_search_text(Report.model_validate(shared))
+    assert report_hit

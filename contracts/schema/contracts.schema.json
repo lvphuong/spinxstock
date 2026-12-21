@@ -2448,6 +2448,59 @@
       "title": "ReportSection",
       "type": "object"
     },
+    "ReportShareState": {
+      "enum": [
+        "not_shared",
+        "queued",
+        "shared",
+        "failed"
+      ],
+      "title": "ReportShareState",
+      "type": "string"
+    },
+    "ReportShareStatus": {
+      "additionalProperties": false,
+      "description": "``/v1/team/reports/{id}/share``: where one of this machine's reports stands on the\nserver it is signed in to.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "report_id": {
+          "type": "string"
+        },
+        "shared_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "$ref": "#/definitions/ReportShareState"
+        }
+      },
+      "required": [
+        "report_id",
+        "state",
+        "shared_at",
+        "error"
+      ],
+      "title": "ReportShareStatus",
+      "type": "object"
+    },
     "ReportSummary": {
       "additionalProperties": false,
       "properties": {
@@ -3255,6 +3308,17 @@
       "additionalProperties": false,
       "description": "``PUT /v1/team/preferences``: a field left out (null) keeps its value.",
       "properties": {
+        "auto_share_reports": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "upload_documents": {
           "anyOf": [
             {
@@ -3295,6 +3359,110 @@
       "title": "TeamQueued",
       "type": "object"
     },
+    "TeamReportListing": {
+      "additionalProperties": false,
+      "description": "``GET /v1/team/reports``: what members shared. When the server does not answer, the\nreports opened before on this machine (``shared_at`` null) and the reason in ``message``.",
+      "properties": {
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reports": {
+          "items": {
+            "$ref": "#/definitions/TeamReportSummary"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/definitions/TeamState"
+        }
+      },
+      "required": [
+        "state",
+        "reports",
+        "message"
+      ],
+      "title": "TeamReportListing",
+      "type": "object"
+    },
+    "TeamReportSummary": {
+      "properties": {
+        "author": {
+          "$ref": "#/definitions/ReportAuthor"
+        },
+        "citation_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at": {
+          "description": "Lúc báo cáo được viết.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "grounding_passed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "shared_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lúc chia sẻ; null = bản lưu trên máy, máy chủ không trả lời."
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ticker",
+        "title",
+        "created_at",
+        "shared_at",
+        "provider",
+        "model",
+        "grounding_passed",
+        "citation_count",
+        "author"
+      ],
+      "title": "TeamReportSummary",
+      "type": "object"
+    },
     "TeamRole": {
       "enum": [
         "admin",
@@ -3318,6 +3486,11 @@
     "TeamStatus": {
       "additionalProperties": false,
       "properties": {
+        "auto_share_reports": {
+          "default": false,
+          "description": "Tự chia sẻ báo cáo phân tích mới (kèm câu hỏi và nguồn).",
+          "type": "boolean"
+        },
         "last_error": {
           "anyOf": [
             {
@@ -3407,6 +3580,7 @@
         "upload_documents",
         "upload_market",
         "market_shared",
+        "auto_share_reports",
         "outbox_pending",
         "outbox_failed",
         "last_error"

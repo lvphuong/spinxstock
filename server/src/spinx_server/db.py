@@ -10,6 +10,13 @@ Market data members fetched with their own provider key is keyed by (ticker, pro
 the first upload of a session wins, a later one with other values goes to ``market_conflicts``.
 A company profile is kept per ticker, the most recently fetched one.
 
+Shared analysis reports never change: the author (or an admin) withdraws one, which hides it.
+``report_documents`` lists the documents a report's citations point to; they must be stored first.
+
+Keyword search (chunks, reports) reads ``tsv``, built from ``folded``: text the API folds with
+``spinx_contracts.text`` when it stores a row, the same folding as the app's own index, so a query
+matches the same words on both sides. Vectors are searched per embedding model.
+
 Documents are keyed by the SHA-256 of their file. What members derive from a document is stored
 per producing code version: a fact set per ``extractor_version``, one chunk set (the highest
 ``chunker_version`` wins) with vectors per embedding model, OCR pages per engine. Nothing is
@@ -25,6 +32,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Computed,
     Date,
     ForeignKey,
     ForeignKeyConstraint,
@@ -40,7 +48,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, TIMESTAMP, TSVECTOR, UUID
 from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.types import UserDefinedType
@@ -123,13 +131,30 @@ audit_log = Table(
 
 
 class Vector(UserDefinedType[Any]):
-    """pgvector's ``vector`` without a fixed dimension (several embedding models coexist).
-    Values travel as text (``'[0.1,0.2]'``, cast in SQL), so no client-side codec is needed."""
+    """pgvector's ``vector``: the column has no fixed dimension (several embedding models
+    coexist); a search casts to ``vector(dim)`` of one model, which is also what a per-model HNSW
+    index is built on (``spinx-admin vector-index``). Values travel as text (``'[0.1,0.2]'``,
+    cast in SQL), so no client-side codec is needed."""
 
     cache_ok = True
 
+    def __init__(self, dim: int | None = None) -> None:
+        self.dim = dim
+
     def get_col_spec(self, **_kw: Any) -> str:
-        return "vector"
+        return "vector" if self.dim is None else f"vector({int(self.dim)})"
+
+
+def _folded() -> Column[object]:
+    """Folded text (``spinx_contracts.text``) that keyword search reads, filled by the API."""
+    return Column("folded", Text(), nullable=False, server_default=text("''"))
+
+
+def _tsv() -> Column[object]:
+    # STORED: PostgreSQL 18 makes generated columns virtual by default, and those take no index
+    return Column(
+        "tsv", TSVECTOR(), Computed("to_tsvector('simple'::regconfig, folded)", persisted=True)
+    )
 
 
 ischema_names["vector"] = Vector  # so reflection (the migration test) knows the type
@@ -236,7 +261,10 @@ chunks = Table(
     Column("printed_page", Text()),
     Column("heading", Text()),
     Column("text", Text(), nullable=False),
+    _folded(),  # chunk_search_text(heading, text)
+    _tsv(),
     Index("ix_chunks_ticker", "ticker"),
+    Index("ix_chunks_tsv", "tsv", postgresql_using="gin"),
 )
 
 vector_sets = Table(
@@ -355,6 +383,38 @@ market_conflicts = Table(
         "dataset", "ticker", "provider", "date", "incoming_sha256", name="uq_market_conflicts_value"
     ),
     Index("ix_market_conflicts_at", "at"),
+)
+
+
+reports = Table(
+    "reports",
+    metadata,
+    Column("id", Text(), primary_key=True),  # rpt_ + 16 hex, made by the author's app
+    Column("ticker", Text()),
+    Column("title", Text(), nullable=False),
+    Column("author_id", UUID(as_uuid=True), ForeignKey("users.id"), nullable=False),
+    _tstz("created_at", nullable=False),  # when the report was written
+    _tstz("shared_at", nullable=False, now=True),
+    Column("provider", Text(), nullable=False),
+    Column("model", Text(), nullable=False),
+    Column("grounding_passed", Boolean(), nullable=False),
+    Column("citation_count", Integer(), nullable=False),
+    Column("report", JSONB(), nullable=False),  # Report, without its author
+    _tstz("withdrawn_at"),
+    Column("withdrawn_by", UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")),
+    _folded(),  # report_search_text(report)
+    _tsv(),
+    Index("ix_reports_ticker_shared_at", "ticker", "shared_at"),
+    Index("ix_reports_shared_at", "shared_at"),
+    Index("ix_reports_tsv", "tsv", postgresql_using="gin"),
+)
+
+report_documents = Table(
+    "report_documents",
+    metadata,
+    Column("report_id", Text(), ForeignKey("reports.id", ondelete="CASCADE"), primary_key=True),
+    Column("document_sha256", Text(), ForeignKey("documents.sha256"), primary_key=True),
+    Index("ix_report_documents_document", "document_sha256"),
 )
 
 

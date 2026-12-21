@@ -1,8 +1,8 @@
 // Ask the agent for a cited fundamental analysis, follow it live, and browse saved reports.
 import { useEffect, useState, type FormEvent } from "react";
 
-import { Empty, ErrorAlert, Loading, Notice } from "../../components/common";
-import { useBackendReady, useReports, useSettings, useWatchlist } from "../../ipc/api";
+import { Empty, ErrorAlert, Loading, Notice, Segmented } from "../../components/common";
+import { useBackendReady, useReports, useSettings, useTeamReports, useTeamSignedIn, useWatchlist } from "../../ipc/api";
 import { IpcError } from "../../ipc/errors";
 import { formatDateTime } from "../../lib/format";
 import { useNav } from "../../state/nav";
@@ -200,46 +200,131 @@ function RunForm() {
   );
 }
 
-function ReportList({ ticker }: { ticker: string | null }) {
-  const [all, setAll] = useState(false);
-  const reports = useReports(all ? undefined : (ticker ?? undefined));
-  const { reportId, openReport } = useNav();
+function LocalReports({ ticker }: { ticker: string | undefined }) {
+  const reports = useReports(ticker);
+  const { reportId, reportSource, openReport } = useNav();
+  if (reports.isPending) return <Loading />;
+  if (reports.error) return <ErrorAlert error={reports.error} />;
+  if (reports.data.length === 0) return <Empty>Chưa có báo cáo.</Empty>;
   return (
-    <aside className="card report-list">
-      <div className="report-list__head">
-        <h3>Báo cáo đã lưu</h3>
-        {ticker && (
-          <button type="button" className="link" onClick={() => setAll(!all)}>
-            {all ? `Chỉ ${ticker}` : "Tất cả mã"}
+    <ul>
+      {reports.data.map((r) => (
+        <li key={r.id}>
+          <button
+            type="button"
+            className={`report-item${r.id === reportId && reportSource === "local" ? " report-item--active" : ""}`}
+            onClick={() => openReport(r.id, r.ticker)}
+          >
+            <span className="report-item__title">{r.title}</span>
+            <span className="report-item__meta">
+              {formatDateTime(r.created_at)} · {r.grounding_passed ? "✓ đã đối chiếu" : "⚠ có số chưa khớp"} · {r.citation_count} nguồn
+            </span>
           </button>
-        )}
-      </div>
-      {reports.isPending ? (
-        <Loading />
-      ) : reports.error ? (
-        <ErrorAlert error={reports.error} />
-      ) : reports.data.length === 0 ? (
-        <Empty>Chưa có báo cáo.</Empty>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `value`, once it has stopped changing for `ms`. */
+function useSettled(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+function TeamReports({ ticker }: { ticker: string | undefined }) {
+  const [text, setText] = useState("");
+  const q = useSettled(text.trim(), 300);
+  const listing = useTeamReports(ticker, true, q || undefined);
+  const { reportId, reportSource, openReport } = useNav();
+  const search = (
+    <input
+      type="search"
+      className="input report-list__search"
+      placeholder="Tìm trong báo cáo nhóm…"
+      aria-label="Tìm trong báo cáo nhóm"
+      maxLength={200}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+    />
+  );
+  if (listing.isPending) return <>{search}<Loading /></>;
+  if (listing.error) return <>{search}<ErrorAlert error={listing.error} /></>;
+  const { reports, message } = listing.data;
+  return (
+    <>
+      {search}
+      {message && <p className="hint warn-text">{message}</p>}
+      {reports.length === 0 ? (
+        <Empty>
+          {q
+            ? `Không có báo cáo nhóm nào chứa mọi từ "${q}".`
+            : `Chưa có báo cáo nào được chia sẻ${ticker ? ` cho ${ticker}` : ""}.`}
+        </Empty>
       ) : (
         <ul>
-          {reports.data.map((r) => (
+          {reports.map((r) => (
             <li key={r.id}>
-              <button type="button" className={`report-item${r.id === reportId ? " report-item--active" : ""}`} onClick={() => openReport(r.id, r.ticker)}>
+              <button
+                type="button"
+                className={`report-item${r.id === reportId && reportSource === "team" ? " report-item--active" : ""}`}
+                onClick={() => openReport(r.id, r.ticker, "team")}
+              >
                 <span className="report-item__title">{r.title}</span>
                 <span className="report-item__meta">
-                  {formatDateTime(r.created_at)} · {r.grounding_passed ? "✓ đã đối chiếu" : "⚠ có số chưa khớp"} · {r.citation_count} nguồn
+                  {r.author.display_name ?? r.author.username} · {formatDateTime(r.shared_at ?? r.created_at)} · {r.model} ·{" "}
+                  {r.grounding_passed ? "✓ đã đối chiếu" : "⚠ có số chưa khớp"}
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+type ListTab = "mine" | "team";
+
+function ReportList({ ticker }: { ticker: string | null }) {
+  const [all, setAll] = useState(false);
+  const [tab, setTab] = useState<ListTab>("mine");
+  const signedIn = useTeamSignedIn();
+  const team = signedIn && tab === "team";
+  const filter = all ? undefined : (ticker ?? undefined);
+  return (
+    <aside className="card report-list">
+      <div className="report-list__head">
+        {signedIn ? (
+          <Segmented<ListTab>
+            label="Báo cáo"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: "mine", label: "Của tôi" },
+              { id: "team", label: "Nhóm" },
+            ]}
+          />
+        ) : (
+          <h3>Báo cáo đã lưu</h3>
+        )}
+        {ticker && (
+          <button type="button" className="link" onClick={() => setAll(!all)}>
+            {all ? `Chỉ ${ticker}` : "Tất cả mã"}
+          </button>
+        )}
+      </div>
+      {team ? <TeamReports ticker={filter} /> : <LocalReports ticker={filter} />}
     </aside>
   );
 }
 
 export function AnalysisView() {
-  const { reportId, ticker } = useNav();
+  const { reportId, reportSource, ticker } = useNav();
   const run = useAnalysisRun((s) => s.run);
   const showLive = run.phase !== "idle" && (reportId === null || reportId !== run.reportId);
   return (
@@ -252,7 +337,7 @@ export function AnalysisView() {
             phải kèm trích dẫn; báo cáo được kiểm tra tự động trước khi lưu. Không phải khuyến nghị đầu tư.
           </Notice>
           {showLive && <LiveRun run={run} />}
-          {reportId && <ReportView id={reportId} />}
+          {reportId && <ReportView id={reportId} source={reportSource} />}
         </div>
         <ReportList ticker={ticker} />
       </div>

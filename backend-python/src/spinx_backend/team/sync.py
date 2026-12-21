@@ -29,7 +29,7 @@ from spinx_backend.documents.layout import PageText
 from spinx_backend.rag.chunking import Chunk
 from spinx_backend.rag.store import chunk_id
 from spinx_backend.team.client import TeamError, TeamRejectedError, TeamUnavailableError
-from spinx_contracts.documents import DocumentMeta, DocumentOrigin
+from spinx_contracts.documents import EXTRACTOR_VERSION, DocumentMeta, DocumentOrigin
 from spinx_contracts.financials import FinancialFact
 from spinx_contracts.team import (
     MAX_OCR_PAGES_PER_REQUEST,
@@ -111,7 +111,28 @@ async def ensure_ticker(
         )
 
 
-async def _import(service: TeamService, doc: TeamDocument, model_id: str | None) -> int:
+async def ensure_documents(service: TeamService, document_ids: list[str], ticker: str) -> int:
+    """Copy the documents a team report cites that this machine lacks, so their citations open
+    (the original follows when a page is viewed). Returns how many were copied; raises
+    :class:`TeamError`."""
+    async with service.ticker_lock(ticker):
+        origins = service.runtime.database().document_origins()
+        missing = [d for d in document_ids if d not in origins]
+        if not missing:
+            return 0
+        model_id = _embedding_model(service)
+        copied = 0
+        for doc in await service.client.check_documents(missing):
+            copied += await _import(service, doc, model_id, bare=True)
+        return copied
+
+
+async def _import(
+    service: TeamService, doc: TeamDocument, model_id: str | None, *, bare: bool = False
+) -> int:
+    """Copy a document with its fact set and chunk set. Without either, nothing is copied
+    unless ``bare`` (a citation needs the document to open its pages): then the document comes
+    alone, and a later check of its ticker brings its data."""
     document_id = doc.meta.id
     fact_set: FactSetDownload | None = None
     if doc.fact_set_version is not None:
@@ -119,11 +140,11 @@ async def _import(service: TeamService, doc: TeamDocument, model_id: str | None)
     chunk_set: ChunkSetDownload | None = None
     if doc.chunker_version is not None:
         chunk_set = await service.client.get_chunks(document_id, model_id)
-    if fact_set is None and chunk_set is None:
+    if fact_set is None and chunk_set is None and not bare:
         return 0  # nothing to read yet; the next check may find data
-    meta = doc.meta
-    if fact_set is not None:
-        meta = meta.model_copy(update={"extractor_version": fact_set.extractor_version})
+    meta = doc.meta.model_copy(
+        update={"extractor_version": fact_set.extractor_version if fact_set else None}
+    )
     db = service.runtime.database()
     db.save_document_facts(
         meta,
@@ -151,9 +172,18 @@ async def _refresh(
     if local is None:
         return 0
     changed = 0
-    if (doc.fact_set_version or 0) > (local.extractor_version or 0):
+    # A document this machine read itself takes another member's facts only from an extractor
+    # this app knows: a version from nowhere would replace the user's own numbers for good.
+    newest = EXTRACTOR_VERSION if origin is DocumentOrigin.LOCAL else None
+
+    def better(version: int | None) -> bool:
+        return (version or 0) > (local.extractor_version or 0) and (
+            newest is None or (version or 0) <= newest
+        )
+
+    if better(doc.fact_set_version):
         fact_set = await service.client.latest_fact_set(document_id)
-        if fact_set is not None and fact_set.extractor_version > (local.extractor_version or 0):
+        if fact_set is not None and better(fact_set.extractor_version):
             meta = local.model_copy(update={"extractor_version": fact_set.extractor_version})
             db.replace_facts(
                 meta,

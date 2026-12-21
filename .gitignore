@@ -42,3 +42,4 @@ Thumbs.db
 
 # --- Release output (scripts/release.sh, scripts/release.ps1) ---
 /dist/
+server/deploy/backup.env

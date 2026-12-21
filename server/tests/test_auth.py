@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -235,6 +236,30 @@ async def test_username_is_locked_after_repeated_failures(
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE login_attempts SET at = at - interval '16 minutes'"))
     assert (await login(client)).status_code == 200
+
+
+async def test_parallel_guesses_cannot_pass_the_lockout(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    """Guesses sent all at once are counted against each other: only 5 are ever checked."""
+    await make_user(engine)
+    answers = await asyncio.gather(*(login(client, password=f"guess-{i}") for i in range(20)))
+    codes = sorted(r.status_code for r in answers)
+    assert codes.count(401) == 5, codes
+    assert codes.count(429) == 15, codes
+    async with engine.connect() as conn:
+        checked = (await conn.execute(text("SELECT count(*) FROM login_attempts"))).scalar()
+    assert checked == 5
+
+
+async def test_parallel_guesses_cannot_pass_the_address_lockout(
+    database_url: str, engine: AsyncEngine
+) -> None:
+    app = create_app(settings_for(database_url, login_max_failures_per_ip=3))
+    async with app.router.lifespan_context(app), client_for(app) as attacker:
+        answers = await asyncio.gather(*(login(attacker, username=f"user{i}") for i in range(12)))
+    codes = sorted(r.status_code for r in answers)
+    assert codes.count(401) == 3, codes
 
 
 async def test_success_resets_the_failure_count(

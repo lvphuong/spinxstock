@@ -14,11 +14,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from spinx_contracts.team import PROTOCOL_HEADER, TEAM_PROTOCOL
 from spinx_server import __version__
-from spinx_server.api import auth, documents, market, meta
+from spinx_server.api import auth, documents, market, meta, reports, search
 from spinx_server.blobstore import LocalFsBlobStore
 from spinx_server.config import ServerSettings
 from spinx_server.db import make_engine
 from spinx_server.deps import EngineDep
+from spinx_server.embedding import build_embedder
 from spinx_server.errors import install_error_handlers
 from spinx_server.limits import BodyLimit
 from spinx_server.log import configure_logging
@@ -84,12 +85,21 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = make_engine(settings.database_url.get_secret_value())
+        embedder = build_embedder(settings)  # ValueError: a setting that cannot work
         try:
             await check_database(engine)
             app.state.engine = engine
-            log.info("server_started", version=__version__, name=settings.name)
+            app.state.embedder = embedder
+            log.info(
+                "server_started",
+                version=__version__,
+                name=settings.name,
+                embedding_model=embedder.model_id if embedder else None,
+            )
             yield
         finally:
+            if embedder is not None:
+                await embedder.aclose()
             await engine.dispose()
 
     docs = settings.expose_docs
@@ -112,6 +122,8 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(documents.router, prefix="/api/v1")
     app.include_router(market.router, prefix="/api/v1")
+    app.include_router(reports.router, prefix="/api/v1")
+    app.include_router(search.router, prefix="/api/v1")
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz(engine: EngineDep) -> dict[str, str]:

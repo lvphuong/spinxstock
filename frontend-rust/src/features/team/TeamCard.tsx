@@ -10,7 +10,7 @@ import type { TeamPreferences, TeamStatus } from "../../ipc/generated/contracts"
 import { serverLabel, TEAM_ROLE_LABEL, TEAM_STATE_LABEL } from "./labels";
 
 const INTRO =
-  "Tuỳ chọn: dùng chung tài liệu BCTC, số liệu đã bóc tách, chỉ mục tìm kiếm và dữ liệu giá với nhóm. Không đăng nhập thì ứng dụng vẫn chạy bình thường trên máy này.";
+  "Tuỳ chọn: dùng chung tài liệu BCTC, số liệu đã bóc tách, chỉ mục tìm kiếm, dữ liệu giá và báo cáo phân tích với nhóm. Không đăng nhập thì ứng dụng vẫn chạy bình thường trên máy này.";
 
 function useApplyStatus() {
   const client = useQueryClient();
@@ -20,6 +20,9 @@ function useApplyStatus() {
     client.removeQueries({ queryKey: ["team-sync"] });
     // without a DNSE key, prices can come from the server: whether they can depends on the session
     void client.invalidateQueries({ queryKey: keys.marketStatus });
+    // shared reports and share states belong to the session (or to another server)
+    client.removeQueries({ queryKey: keys.allTeamReports });
+    client.removeQueries({ queryKey: ["report-share"] });
   };
 }
 
@@ -154,6 +157,15 @@ function Session({ status }: { status: TeamStatus }) {
         Tự chia sẻ lên nhóm giá, khối ngoại và hồ sơ doanh nghiệp lấy bằng key DNSE của máy này
       </label>
       {status.market_shared === false && <p className="hint">Máy chủ đã tắt chia sẻ dữ liệu thị trường.</p>}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={status.auto_share_reports && !reader}
+          disabled={preferences.isPending || reader}
+          onChange={(e) => preferences.mutate({ auto_share_reports: e.target.checked })}
+        />
+        Tự chia sẻ lên nhóm mọi báo cáo phân tích mới, kèm câu hỏi và các tài liệu được trích dẫn
+      </label>
       {reader && <p className="hint">Tài khoản chỉ đọc: máy chủ không nhận dữ liệu tải lên từ tài khoản này.</p>}
       <div className="toolbar">
         <div className="toolbar__right">

@@ -102,9 +102,11 @@ def settings_for(database_url: str, **overrides: Any) -> ServerSettings:
         "login_delay_base_s": 0,
         "log_json": False,
         "log_level": "warning",
+        "max_extractor_version": 10,  # tests use versions up to 10; the cap has its own test
     }
     values.update(overrides)
-    return ServerSettings(**values)
+    # None: the server's own default (e.g. max_extractor_version=None)
+    return ServerSettings(**{k: v for k, v in values.items() if v is not None})
 
 
 @pytest.fixture

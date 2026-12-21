@@ -16,6 +16,9 @@ from the server are never sent back. A server that does not answer keeps the ite
 
 Market data fetched from the provider goes through the same queue (:mod:`.market`), under
 ``upload_market``; a server that refuses it (switched off, or a read-only account) drops it.
+
+A report the user shared (:mod:`.reports`) goes through it too, whatever the switches say: the
+documents its citations point to first (as above), then the report.
 """
 
 from __future__ import annotations
@@ -38,7 +41,9 @@ from spinx_backend.team.client import (
 from spinx_backend.team.market import upload_market_item
 from spinx_backend.team.store import MARKET_KINDS, OutboxKind
 from spinx_contracts.documents import DocumentOrigin
+from spinx_contracts.report import cited_document_ids
 from spinx_contracts.team import (
+    MAX_CHECK_BATCH,
     MAX_CHUNKS,
     MAX_FACTS,
     MAX_OCR_PAGES_PER_REQUEST,
@@ -47,6 +52,7 @@ from spinx_contracts.team import (
     FactSetUpload,
     OcrPage,
     PageSetUpload,
+    ReportShare,
     TeamChunk,
     TeamDocument,
     TeamRole,
@@ -94,8 +100,9 @@ async def run_outbox(service: TeamService) -> None:
 
 
 def allowed_kinds(service: TeamService) -> frozenset[OutboxKind]:
-    """What the user's switches (and the server) let through now; the rest stays queued."""
-    kinds: set[OutboxKind] = set()
+    """What the user's switches (and the server) let through now; the rest stays queued.
+    Reports were shared one by one: always."""
+    kinds: set[OutboxKind] = {OutboxKind.REPORT}
     if service.settings.upload_documents:
         kinds.add(OutboxKind.DOCUMENT)
     if service.settings.upload_market and service.market_shared is not False:
@@ -121,6 +128,8 @@ async def process_due(service: TeamService) -> int:
         try:
             if item.kind is OutboxKind.DOCUMENT:
                 await upload_document(service, item.object_id)
+            elif item.kind is OutboxKind.REPORT:
+                await upload_report(service, item.object_id)
             else:
                 await upload_market_item(service, item)
         except TeamUnavailableError as exc:
@@ -184,6 +193,35 @@ async def upload_document(service: TeamService, document_id: str) -> None:
     await _upload_index(service, document_id, doc)
     if meta.mime_type == "application/pdf":
         await _upload_pages(service, document_id, doc.ocr_pages if doc else 0)
+
+
+async def upload_report(service: TeamService, report_id: str) -> None:
+    """Share a report: the documents it cites that the server lacks first (only this
+    machine's own can be sent), then the report itself."""
+    db = service.runtime.database()
+    report = db.get_report(report_id)
+    if report is None or db.report_origin(report_id) is not DocumentOrigin.LOCAL:
+        return  # deleted since, or another member's
+    cited = cited_document_ids(report)
+    on_server: set[str] = set()
+    for start in range(0, len(cited), MAX_CHECK_BATCH):
+        found = await service.client.check_documents(cited[start : start + MAX_CHECK_BATCH])
+        on_server.update(d.meta.id for d in found)
+    origins = db.document_origins()
+    for document_id in cited:
+        if document_id in on_server:
+            continue
+        if origins.get(document_id, (None, None))[0] is not DocumentOrigin.LOCAL:
+            raise TeamRejectedError(
+                f"Báo cáo trích dẫn tài liệu {document_id[:12]}… mà máy này lẫn máy chủ nhóm "
+                "đều không còn."
+            )
+        await upload_document(service, document_id)
+    await service.client.share_report(
+        ReportShare(report=report.model_copy(update={"author": None}))
+    )
+    service.store.mark_shared(report_id)
+    log.info("team_report_shared", report_id=report_id, documents=len(cited))
 
 
 def _team_chunks(service: TeamService, document_id: str) -> list[TeamChunk]:

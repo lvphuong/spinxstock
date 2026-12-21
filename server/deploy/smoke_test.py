@@ -26,8 +26,9 @@ from typing import Any
 
 import httpx
 
-from spinx_contracts.common import ApiSource, Exchange
+from spinx_contracts.common import ApiSource, DocumentSource, Exchange
 from spinx_contracts.market import CompanyProfile, PriceBarEOD, last_final_session
+from spinx_contracts.report import Citation, GroundingCheck, Report, ReportSection
 from spinx_contracts.team import (
     CLIENT_VERSION_HEADER,
     PROTOCOL_HEADER,
@@ -35,7 +36,11 @@ from spinx_contracts.team import (
     MarketBarsDownload,
     MarketUploadResult,
     ProfileDownload,
+    ReportShare,
     TeamDocument,
+    TeamReportDownload,
+    TeamReportList,
+    TeamSearchResult,
     TeamServerInfo,
     TeamSession,
 )
@@ -95,6 +100,30 @@ def bar(day: date, close: str) -> dict[str, Any]:
     ).model_dump(mode="json")  # fmt: skip
 
 
+def report(report_id: str, document_sha: str) -> dict[str, Any]:
+    """A shared report citing page 1 of one document, as the share route takes it."""
+    body = Report(
+        id=report_id,
+        ticker="SMK",
+        title="SMK: sức khoẻ tài chính",
+        created_at=datetime.now(UTC),
+        provider="anthropic",
+        model="claude-opus-5-5",
+        facts=ReportSection(markdown="Tổng tài sản [^c1]."),
+        analysis=ReportSection(markdown="Ổn định."),
+        risks_disclaimer=ReportSection(markdown="Không phải khuyến nghị đầu tư."),
+        citations=[
+            Citation(
+                id="c1",
+                source=DocumentSource(document_id=document_sha, file_name="SMK_2025Q3.pdf", page=1),
+            ),
+        ],
+        grounding=GroundingCheck(checked_numbers=1, passed=True),
+        question="Sức khoẻ tài chính?",
+    )
+    return ReportShare(report=body).model_dump(mode="json")
+
+
 def nginx(ip: str = CLIENT_IP) -> dict[str, str]:
     """What nginx-spinx-server.conf adds to every proxied request."""
     return {"X-Forwarded-For": ip, "X-Forwarded-Proto": "https"}
@@ -112,6 +141,7 @@ def run_checks(base: str, port: int) -> None:
         info = TeamServerInfo.model_validate(meta.json())
         expect(info.protocol == 1 and info.min_client_version == "0.1.0", "GET /meta")
         expect(info.limits.max_bulk_mb == 64, "limits announced")
+        expect(info.features.search and info.features.embedding_model is None, "search, no model")
         expect("server" not in meta.headers, "no Server header")
         expect(meta.headers.get(PROTOCOL_HEADER) == "1", "protocol header")
         for path in ("/docs", "/openapi.json"):
@@ -167,6 +197,21 @@ def run_checks(base: str, port: int) -> None:
         )
         expect(doc.has_file and doc.uploaded_by == "smoke", "document listed with its file")
 
+        step("keyword search over the folded text")
+        chunk_body = {
+            "chunker_version": 1,
+            "chunks": [{"seq": 0, "page": 1, "text": "Nợ vay ngắn hạn tăng mạnh"}],
+        }
+        chunked = client.put(f"/api/v1/documents/{sha}/chunks", json=chunk_body, headers=auth)
+        expect(chunked.status_code == 201, f"chunks stored ({chunked.status_code})")
+        found = TeamSearchResult.model_validate(
+            client.post("/api/v1/search", json={"query": "NO VAY"}, headers=auth).json()
+        )
+        expect(
+            [(h.document_id, h.seq) for h in found.hits] == [(sha, 0)],
+            "found without diacritics",
+        )
+
         step("market data (needs the image's clock and Vietnam session rule)")
         final = last_final_session(datetime.now(UTC))
         day, tomorrow = final - timedelta(days=7), final + timedelta(days=1)
@@ -201,6 +246,32 @@ def run_checks(base: str, port: int) -> None:
             "profile read back",
         )
 
+        step("a report citing that document, then withdrawn")
+        missing = client.post(
+            "/api/v1/reports", json=report("rpt_00000000000000aa", "0" * 64), headers=auth
+        )
+        expect(
+            missing.status_code == 409,
+            f"a report citing an unknown document ({missing.status_code})",
+        )
+        rid = "rpt_5e5e5e5e5e5e5e5e"
+        shared = client.post("/api/v1/reports", json=report(rid, sha), headers=auth)
+        expect(shared.status_code == 201, f"report shared ({shared.status_code})")
+        listed = TeamReportList.model_validate(
+            client.get("/api/v1/reports", params={"ticker": "SMK"}, headers=auth).json()
+        )
+        expect(
+            [(r.id, r.author.username) for r in listed.reports] == [(rid, "smoke")],
+            "listed with its author",
+        )
+        opened = TeamReportDownload.model_validate(
+            client.get(f"/api/v1/reports/{rid}", headers=auth).json()
+        )
+        expect(opened.report.question == "Sức khoẻ tài chính?", "read back whole")
+        gone = client.delete(f"/api/v1/reports/{rid}", headers=auth)
+        expect(gone.status_code == 204, f"withdrawn by its author ({gone.status_code})")
+        expect(client.get(f"/api/v1/reports/{rid}", headers=auth).status_code == 404, "then gone")
+
         expect(client.post("/api/v1/auth/logout", headers=auth).status_code == 204, "logout")
         expect(client.get("/api/v1/me", headers=auth).status_code == 401, "token revoked")
 
@@ -212,6 +283,8 @@ def run_checks(base: str, port: int) -> None:
     expect("1 file, 0 lỗi" in blobs, "verify-blobs")
     conflicts = compose("exec", "-T", "api", "spinx-admin", "market-conflicts", "--ticker", "SMK")
     expect("close 25000→25100" in conflicts, "market-conflicts shows the difference")
+    stats = compose("exec", "-T", "api", "spinx-admin", "stats")
+    expect("báo cáo nhóm:        1 (1 đã rút)" in stats, "stats counts the withdrawn report")
     denied = compose_run(
         "exec", "-T", "db", "psql", "-U", "spinx_app", "-d", "spinx", "-c", "DELETE FROM audit_log"
     )
@@ -229,9 +302,12 @@ def run_checks(base: str, port: int) -> None:
         "auth.login_failed",
         "document.create",
         "document.file",
+        "chunk_set.create",
         "market.eod",
         "market.eod",
         "market.profile",
+        "report.share",
+        "report.withdraw",
         "auth.logout",
     ]
     expect(actions == expected, f"audit log {actions}")

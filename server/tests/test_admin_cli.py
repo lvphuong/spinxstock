@@ -167,6 +167,7 @@ async def test_list_users_and_stats(client: httpx.AsyncClient) -> None:
     stats = (await run("stats")).out
     assert "2 (1 bị khoá)" in stats
     assert "1 thành công, 1 sai" in stats
+    assert "báo cáo nhóm:        0 (0 đã rút)" in stats
 
 
 async def test_check_reports_schema_and_pgvector(engine: AsyncEngine) -> None:
@@ -223,3 +224,48 @@ async def test_market_conflicts_and_purge(client: httpx.AsyncClient, engine: Asy
     async with engine.connect() as conn:
         actions = (await conn.execute(select(audit_log.c.action))).scalars().all()
     assert "market.purge" in actions
+
+
+async def test_member_text_never_reaches_the_terminal_raw(client: httpx.AsyncClient) -> None:
+    assert (await create("alice")).code == 0
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "alice", "password": PASSWORD, "device_name": "máy\x1b[2J\x07 A"},
+    )
+    assert response.status_code == 200
+    listed = await run("list-tokens", "alice")
+    assert listed.code == 0
+    assert "\x1b" not in listed.out
+    assert "\x07" not in listed.out
+    assert "máy?[2J? A" in listed.out  # the rest stays readable
+    refused = await run("vector-index", "bad\x1bmodel")
+    assert refused.code == 1
+    assert "\x1b" not in refused.err
+
+
+async def test_a_bad_fact_set_can_be_dropped(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    from tests.test_documents import SHA, fact, register
+
+    assert (await create("alice")).code == 0
+    auth = bearer(await token_for(client, "alice"))
+    await register(client, auth)
+    url = f"/api/v1/documents/{SHA}/fact-sets"
+    for version, value in ((1, "1000"), (2, "999999")):
+        body = {"facts": [fact(value=value)], "warnings": []}
+        assert (await client.put(f"{url}/{version}", json=body, headers=auth)).status_code == 201
+
+    dry = await run("fact-set-drop", SHA, "2")
+    assert dry.code == 0
+    assert "1 chỉ tiêu" in dry.out
+    assert "--yes" in dry.out
+    assert (await client.get(f"{url}/latest", headers=auth)).json()["extractor_version"] == 2
+    dropped = await run("fact-set-drop", SHA, "2", "--yes")
+    assert dropped.code == 0, dropped.err
+    latest = (await client.get(f"{url}/latest", headers=auth)).json()
+    assert (latest["extractor_version"], latest["facts"][0]["value"]) == (1, "1000")
+    assert (await run("fact-set-drop", SHA, "2", "--yes")).code == 1  # nothing left to drop
+    async with engine.connect() as conn:
+        actions = list((await conn.execute(select(audit_log.c.action))).scalars())
+    assert actions.count("fact_set.drop") == 1

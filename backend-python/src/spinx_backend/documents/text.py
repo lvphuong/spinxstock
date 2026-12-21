@@ -7,19 +7,14 @@ NFC, diacritics removed, đ -> d, lower case, punctuation collapsed to single sp
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from difflib import SequenceMatcher
 
-_NON_ALNUM = re.compile(r"[^0-9a-z]+")
+from spinx_contracts.text import fold
+
+__all__ = ["contains_any", "fold", "legacy_font_ratio", "similarity", "vietnamese_mark_ratio"]
+
 _VIET_MARKS = frozenset("ăâđêôơư")
-
-
-def fold(text: str) -> str:
-    """'Tổng cộng TÀI SẢN (270=100+200)' -> 'tong cong tai san 270 100 200'."""
-    decomposed = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
-    stripped = "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
-    return _NON_ALNUM.sub(" ", stripped.lower()).strip()
 
 
 def contains_any(folded_text: str, needles: tuple[str, ...] | list[str]) -> bool:

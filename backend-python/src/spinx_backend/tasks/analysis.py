@@ -45,6 +45,7 @@ from spinx_backend.providers.llm.base import (
 )
 from spinx_backend.storage.db import Database
 from spinx_backend.tasks.manager import RunOutcome, TaskContext
+from spinx_backend.team.reports import queue_report_share
 from spinx_backend.team.sync import ensure_ticker
 from spinx_contracts.agent import (
     ArtifactCreatedPayload,
@@ -363,6 +364,7 @@ class AnalysisRunner:
         report = self._build_report(request.question, ticker, final_text, sections, check, registry)
         report = Report.model_validate({**report.model_dump(), **self._run_metadata(request)})
         self._runtime.database().save_report(report)
+        queue_report_share(self._runtime, report.id)  # signed in with auto-share on only
         await ctx.emit(
             ArtifactCreatedPayload(
                 artifact_id=report.id, artifact_kind=ArtifactKind.REPORT, title=report.title

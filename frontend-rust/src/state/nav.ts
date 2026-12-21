@@ -5,6 +5,8 @@ import type { SourceRef } from "../lib/sources";
 
 export type Screen = "watchlist" | "company" | "documents" | "analysis" | "settings";
 export type CompanyTab = "overview" | "statements" | "metrics" | "documents" | "reports";
+/** Whose report: this machine's own, or one a team member shared (read from the team server). */
+export type ReportSource = "local" | "team";
 
 interface NavStore {
   screen: Screen;
@@ -13,10 +15,11 @@ interface NavStore {
   companyTab: CompanyTab;
   /** Report opened on the analysis screen. */
   reportId: string | null;
+  reportSource: ReportSource;
   go: (screen: Screen) => void;
   openCompany: (ticker: string, tab?: CompanyTab) => void;
   setCompanyTab: (tab: CompanyTab) => void;
-  openReport: (reportId: string | null, ticker?: string | null) => void;
+  openReport: (reportId: string | null, ticker?: string | null, source?: ReportSource) => void;
 }
 
 export const useNav = create<NavStore>()((set) => ({
@@ -24,11 +27,12 @@ export const useNav = create<NavStore>()((set) => ({
   ticker: null,
   companyTab: "overview",
   reportId: null,
+  reportSource: "local",
   go: (screen) => set({ screen }),
   openCompany: (ticker, tab = "overview") => set({ screen: "company", ticker, companyTab: tab }),
   setCompanyTab: (companyTab) => set({ companyTab }),
-  openReport: (reportId, ticker) =>
-    set((s) => ({ screen: "analysis", reportId, ticker: ticker ?? s.ticker })),
+  openReport: (reportId, ticker, source = "local") =>
+    set((s) => ({ screen: "analysis", reportId, reportSource: source, ticker: ticker ?? s.ticker })),
 }));
 
 export interface CitationRequest {

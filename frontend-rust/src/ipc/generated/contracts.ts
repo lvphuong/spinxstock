@@ -138,6 +138,11 @@ export type MetricCategory =
   | "bank";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportShareState".
+ */
+export type ReportShareState = "not_shared" | "queued" | "shared" | "failed";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "RunKind".
  */
 export type RunKind = "demo" | "analysis" | "ingest" | "index";
@@ -1011,6 +1016,19 @@ export interface Usage {
   output_tokens: number;
 }
 /**
+ * ``/v1/team/reports/{id}/share``: where one of this machine's reports stands on the
+ * server it is signed in to.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ReportShareStatus".
+ */
+export interface ReportShareStatus {
+  error: string | null;
+  report_id: string;
+  shared_at: string | null;
+  state: ReportShareState;
+}
+/**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "ReportSummary".
  */
@@ -1276,6 +1294,10 @@ export interface TeamLoginResult {
  * via the `definition` "TeamStatus".
  */
 export interface TeamStatus {
+  /**
+   * Tự chia sẻ báo cáo phân tích mới (kèm câu hỏi và nguồn).
+   */
+  auto_share_reports: boolean;
   last_error: string | null;
   /**
    * Máy chủ có nhận và phát dữ liệu thị trường; null = chưa hỏi được máy chủ.
@@ -1319,6 +1341,7 @@ export interface TeamUser {
  * via the `definition` "TeamPreferences".
  */
 export interface TeamPreferences {
+  auto_share_reports?: boolean | null;
   upload_documents?: boolean | null;
   upload_market?: boolean | null;
 }
@@ -1328,6 +1351,40 @@ export interface TeamPreferences {
  */
 export interface TeamQueued {
   queued: number;
+}
+/**
+ * ``GET /v1/team/reports``: what members shared. When the server does not answer, the
+ * reports opened before on this machine (``shared_at`` null) and the reason in ``message``.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamReportListing".
+ */
+export interface TeamReportListing {
+  message: string | null;
+  reports: TeamReportSummary[];
+  state: TeamState;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TeamReportSummary".
+ */
+export interface TeamReportSummary {
+  author: ReportAuthor;
+  citation_count: number;
+  /**
+   * Lúc báo cáo được viết.
+   */
+  created_at: string;
+  grounding_passed: boolean;
+  id: string;
+  model: string;
+  provider: string;
+  /**
+   * Lúc chia sẻ; null = bản lưu trên máy, máy chủ không trả lời.
+   */
+  shared_at: string | null;
+  ticker: string | null;
+  title: string;
 }
 /**
  * ``POST /v1/team/sync/{ticker}``: what one check against the server brought in.

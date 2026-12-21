@@ -1,7 +1,8 @@
-"""Team tables of the local database: the upload queue and when each ticker was last checked.
+"""Team tables of the local database: the upload queue, when each ticker was last checked, and
+which of this machine's reports are shared.
 
-Both are kept per server URL: signing in to another server neither sends it what was queued for
-the first one nor trusts the first one's check times.
+All are kept per server URL: signing in to another server neither sends it what was queued for
+the first one nor trusts the first one's check times or shares.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ class OutboxKind(StrEnum):
     EOD = "eod"
     FOREIGN = "foreign"
     PROFILE = "profile"
+    REPORT = "report"  # an analysis report the user shared, after the documents it cites
 
 
 MARKET_KINDS = frozenset({OutboxKind.EOD, OutboxKind.FOREIGN, OutboxKind.PROFILE})
@@ -108,6 +110,37 @@ class TeamStore:
                 (self.server_url, self._kinds(kinds)),
             ).rowcount
 
+    def requeue(self, kind: OutboxKind, object_id: str) -> None:
+        """Queue an item now, or send a failed one again."""
+        now = _now().isoformat()
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO team_outbox (server_url, kind, object_id, created_at, "
+                "next_attempt_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (server_url, kind, object_id) DO UPDATE SET state = 'pending', "
+                "next_attempt_at = excluded.next_attempt_at, last_error = NULL",
+                (self.server_url, kind.value, object_id, now, now),
+            )
+
+    def remove(self, kind: OutboxKind, object_id: str) -> bool:
+        with self._db.transaction() as conn:
+            return (
+                conn.execute(
+                    "DELETE FROM team_outbox WHERE server_url = ? AND kind = ? AND object_id = ?",
+                    (self.server_url, kind.value, object_id),
+                ).rowcount
+                > 0
+            )
+
+    def item(self, kind: OutboxKind, object_id: str) -> tuple[OutboxState, str | None] | None:
+        """``(state, last error)`` of a queued item, or None."""
+        rows = self._db.query(
+            "SELECT state, last_error FROM team_outbox "
+            "WHERE server_url = ? AND kind = ? AND object_id = ?",
+            (self.server_url, kind.value, object_id),
+        )
+        return (OutboxState(rows[0]["state"]), rows[0]["last_error"]) if rows else None
+
     def done(self, item_id: int) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM team_outbox WHERE id = ?", (item_id,))
@@ -168,4 +201,28 @@ class TeamStore:
                 "INSERT OR REPLACE INTO team_sync_state (server_url, ticker, checked_at) "
                 "VALUES (?, ?, ?)",
                 (self.server_url, ticker, (at or _now()).isoformat()),
+            )
+
+    # ------------------------------------------------------------------ shared reports
+
+    def shared_at(self, report_id: str) -> dt.datetime | None:
+        rows = self._db.query(
+            "SELECT shared_at FROM team_report_shares WHERE server_url = ? AND report_id = ?",
+            (self.server_url, report_id),
+        )
+        return dt.datetime.fromisoformat(rows[0]["shared_at"]) if rows else None
+
+    def mark_shared(self, report_id: str, at: dt.datetime | None = None) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO team_report_shares (server_url, report_id, shared_at) "
+                "VALUES (?, ?, ?)",
+                (self.server_url, report_id, (at or _now()).isoformat()),
+            )
+
+    def unmark_shared(self, report_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM team_report_shares WHERE server_url = ? AND report_id = ?",
+                (self.server_url, report_id),
             )

@@ -1334,6 +1334,10 @@ textarea {
   justify-content: space-between;
   align-items: baseline;
 }
+.report-list__search {
+  width: 100%;
+  margin: 4px 0 8px;
+}
 .report-list ul,
 .report-cards {
   display: flex;
@@ -1390,6 +1394,20 @@ textarea {
   display: flex;
   gap: 4px;
   align-items: flex-start;
+}
+.report__share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.report__share .alert {
+  flex-basis: 100%;
+}
+.report__question {
+  margin: 0;
+  font-size: 13px;
 }
 .report {
   display: flex;

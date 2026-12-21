@@ -30,6 +30,7 @@ from spinx_contracts.documents import DocumentMeta
 from spinx_contracts.market import ForeignTradingDay, PriceBarEOD
 from spinx_contracts.team import (
     CLIENT_VERSION_HEADER,
+    MAX_REPORT_LIST,
     PROTOCOL_HEADER,
     TEAM_PROTOCOL,
     ChunkSetDownload,
@@ -52,7 +53,13 @@ from spinx_contracts.team import (
     ProfileDownload,
     ProfileUpload,
     PutResult,
+    ReportShare,
     TeamDocument,
+    TeamReportDownload,
+    TeamReportList,
+    TeamReportSummary,
+    TeamSearchRequest,
+    TeamSearchResult,
     TeamServerInfo,
     TeamSession,
     VectorSetUpload,
@@ -431,6 +438,36 @@ class TeamClient:
     async def put_market_profile(self, ticker: str, body: ProfileUpload) -> PutResult:
         return await self._put_model(f"/market/{ticker}/profile", body)
 
+    # ------------------------------------------------------------------ reports
+
+    async def share_report(self, body: ReportShare) -> PutResult:
+        response = await self._call("POST", "/reports", json=body.model_dump(mode="json"))
+        return _parse(response, PutResult)
+
+    async def reports(
+        self, ticker: str | None = None, q: str | None = None
+    ) -> list[TeamReportSummary]:
+        params: dict[str, str | int] = {"limit": MAX_REPORT_LIST}
+        if ticker:
+            params["ticker"] = ticker
+        if q:
+            params["q"] = q
+        response = await self._call("GET", "/reports", params=params)
+        return _parse(response, TeamReportList).reports
+
+    async def report(self, report_id: str) -> TeamReportDownload | None:
+        """None: the server has no such report, or it was withdrawn."""
+        return await self._get_or_none(f"/reports/{report_id}", TeamReportDownload)
+
+    async def withdraw_report(self, report_id: str) -> None:
+        await self._call("DELETE", f"/reports/{report_id}")
+
+    # ------------------------------------------------------------------ search
+
+    async def search(self, body: TeamSearchRequest) -> TeamSearchResult:
+        response = await self._call("POST", "/search", json=body.model_dump(mode="json"))
+        return _parse(response, TeamSearchResult)
+
 
 def _parse[M: BaseModel](response: httpx.Response, model: type[M]) -> M:
     try:
@@ -461,7 +498,12 @@ def _error_text(response: httpx.Response) -> str | None:
 def _rejection(response: httpx.Response) -> TeamError:
     status = response.status_code
     body = _error_body(response)
-    message = body.message if body else f"Máy chủ nhóm từ chối yêu cầu (HTTP {status})."
+    if body is not None:
+        message = body.message
+    elif status == 429:  # nginx's rate limit answers in HTML
+        message = "Máy chủ nhóm đang nhận quá nhiều yêu cầu; sẽ thử lại sau."
+    else:
+        message = f"Máy chủ nhóm từ chối yêu cầu (HTTP {status})."
     code = body.code if body else None
     detail = body.detail if body else None
     if status == 401:
