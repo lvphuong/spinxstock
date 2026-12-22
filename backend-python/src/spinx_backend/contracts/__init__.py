@@ -35,6 +35,19 @@ from spinx_contracts.market import (
     PriceBarEOD,
     ValuationSnapshot,
 )
+from spinx_contracts.portfolio import (
+    PerformanceView,
+    Portfolio,
+    PortfolioInput,
+    PortfolioView,
+    StatementCommitRequest,
+    StatementCommitResult,
+    StatementPreview,
+    StatementPreviewRequest,
+    TickerPosition,
+    Transaction,
+    TransactionInput,
+)
 from spinx_contracts.report import Report, ReportSummary
 from spinx_contracts.system import (
     BootstrapMessage,
@@ -62,6 +75,10 @@ INPUT_MODELS: tuple[type[BaseModel], ...] = (
     DocumentIngestRequest,
     TeamLoginRequest,
     TeamPreferences,
+    PortfolioInput,
+    TransactionInput,
+    StatementPreviewRequest,
+    StatementCommitRequest,
 )
 
 #: Models whose JSON is *produced* by Python or Rust (serialization-mode schema).
@@ -92,6 +109,13 @@ OUTPUT_MODELS: tuple[type[BaseModel], ...] = (
     Report,
     ReportSummary,
     WatchlistItem,
+    Portfolio,
+    PortfolioView,
+    Transaction,
+    StatementPreview,
+    StatementCommitResult,
+    PerformanceView,
+    TickerPosition,
     SettingsView,
     EditableSettings,
     TeamStatus,

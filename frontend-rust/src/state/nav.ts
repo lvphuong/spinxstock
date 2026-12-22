@@ -1,9 +1,9 @@
-// Which screen is shown, and the citation drawer. No router: a desktop app with five screens.
+// Which screen is shown, and the citation drawer. No router: a desktop app with six screens.
 import { create } from "zustand";
 
 import type { SourceRef } from "../lib/sources";
 
-export type Screen = "watchlist" | "company" | "documents" | "analysis" | "settings";
+export type Screen = "watchlist" | "portfolio" | "company" | "documents" | "analysis" | "settings";
 export type CompanyTab = "overview" | "statements" | "metrics" | "documents" | "reports";
 /** Whose report: this machine's own, or one a team member shared (read from the team server). */
 export type ReportSource = "local" | "team";

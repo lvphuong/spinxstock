@@ -14,6 +14,13 @@ import type {
   Health,
   MarketStatus,
   MetricSet,
+  Portfolio,
+  PortfolioInput,
+  PerformanceView,
+  PortfolioView,
+  StatementCommitRequest,
+  StatementCommitResult,
+  StatementPreview,
   PriceBarEOD,
   Report,
   ReportScope,
@@ -26,8 +33,20 @@ import type {
   TeamReportListing,
   TeamStatus,
   TeamSyncResult,
+  TickerPosition,
+  Transaction,
+  TransactionInput,
+  TransactionKind,
   WatchlistItem,
 } from "./generated/contracts";
+
+/** Filters of a portfolio's ledger (all optional; dates are ISO). */
+export interface TransactionFilter {
+  ticker?: string;
+  kind?: TransactionKind;
+  from?: string;
+  to?: string;
+}
 
 export const api = {
   health: () => apiRequest<Health>("GET", "/v1/health"),
@@ -36,6 +55,31 @@ export const api = {
     apiRequest<WatchlistItem[]>("GET", "/v1/watchlist", { query: { refresh } }),
   addToWatchlist: (ticker: string) => apiRequest<WatchlistItem>("PUT", `/v1/watchlist/${ticker}`),
   removeFromWatchlist: (ticker: string) => apiRequest<null>("DELETE", `/v1/watchlist/${ticker}`),
+
+  // portfolio ledger (ADR 0012): stays on this machine
+  portfolios: () => apiRequest<Portfolio[]>("GET", "/v1/portfolios"),
+  createPortfolio: (input: PortfolioInput) =>
+    apiRequest<Portfolio>("POST", "/v1/portfolios", { body: input }),
+  updatePortfolio: (id: string, input: PortfolioInput) =>
+    apiRequest<Portfolio>("PUT", `/v1/portfolios/${id}`, { body: input }),
+  deletePortfolio: (id: string) => apiRequest<null>("DELETE", `/v1/portfolios/${id}`),
+  portfolio: (id: string, refresh = false) =>
+    apiRequest<PortfolioView>("GET", `/v1/portfolios/${id}`, { query: { refresh } }),
+  transactions: (id: string, filter: TransactionFilter = {}) =>
+    apiRequest<Transaction[]>("GET", `/v1/portfolios/${id}/transactions`, { query: { ...filter } }),
+  addTransaction: (id: string, input: TransactionInput) =>
+    apiRequest<Transaction>("POST", `/v1/portfolios/${id}/transactions`, { body: input }),
+  updateTransaction: (id: string, txId: string, input: TransactionInput) =>
+    apiRequest<Transaction>("PUT", `/v1/portfolios/${id}/transactions/${txId}`, { body: input }),
+  deleteTransaction: (id: string, txId: string) =>
+    apiRequest<null>("DELETE", `/v1/portfolios/${id}/transactions/${txId}`),
+  performance: (id: string, from?: string, refresh = false) =>
+    apiRequest<PerformanceView>("GET", `/v1/portfolios/${id}/performance`, { query: { from, refresh } }),
+  tickerPositions: (ticker: string) => apiRequest<TickerPosition[]>("GET", `/v1/portfolios/positions/${ticker}`),
+  previewImport: (id: string, path: string) =>
+    apiRequest<StatementPreview>("POST", `/v1/portfolios/${id}/imports/preview`, { body: { path } }),
+  commitImport: (id: string, request: StatementCommitRequest) =>
+    apiRequest<StatementCommitResult>("POST", `/v1/portfolios/${id}/imports`, { body: request }),
 
   documents: (ticker?: string) =>
     apiRequest<DocumentListItem[]>("GET", "/v1/documents", { query: { ticker } }),
@@ -91,6 +135,15 @@ export const api = {
 export const keys = {
   health: ["health"] as const,
   watchlist: ["watchlist"] as const,
+  portfolios: ["portfolios"] as const,
+  portfolio: (id: string) => ["portfolio", id] as const,
+  transactions: (id: string, filter: TransactionFilter) =>
+    ["portfolio-transactions", id, filter.ticker ?? "", filter.kind ?? "", filter.from ?? "", filter.to ?? ""] as const,
+  allTransactions: (id: string) => ["portfolio-transactions", id] as const,
+  performance: (id: string, from: string) => ["portfolio-performance", id, from] as const,
+  allPerformance: (id: string) => ["portfolio-performance", id] as const,
+  positions: (ticker: string) => ["portfolio-positions", ticker] as const,
+  allPositions: ["portfolio-positions"] as const,
   documents: (ticker?: string) => ["documents", ticker ?? "*"] as const,
   allDocuments: ["documents"] as const,
   document: (id: string) => ["document", id] as const,
@@ -121,6 +174,61 @@ export function useBackendReady(): boolean {
 export function useWatchlist() {
   const ready = useBackendReady();
   return useQuery({ queryKey: keys.watchlist, queryFn: () => api.watchlist(), enabled: ready });
+}
+
+export function usePortfolios() {
+  const ready = useBackendReady();
+  return useQuery({ queryKey: keys.portfolios, queryFn: api.portfolios, enabled: ready });
+}
+
+/** A portfolio valued at the stored closes (no market request; see `api.portfolio(id, true)`). */
+export function usePortfolio(id: string | null) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.portfolio(id ?? ""),
+    queryFn: () => api.portfolio(id ?? ""),
+    enabled: ready && id !== null,
+  });
+}
+
+export function useTransactions(id: string | null, filter: TransactionFilter) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.transactions(id ?? "", filter),
+    queryFn: () => api.transactions(id ?? "", filter),
+    enabled: ready && id !== null,
+    placeholderData: keepPreviousData, // no flash while a filter is typed
+  });
+}
+
+/** NAV, TWR and XIRR from the stored closes (no market request; see `api.performance(…, true)`). */
+export function usePerformance(id: string | null, from: string | undefined) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.performance(id ?? "", from ?? ""),
+    queryFn: () => api.performance(id ?? "", from),
+    enabled: ready && id !== null,
+    placeholderData: keepPreviousData, // no flash while the range changes
+  });
+}
+
+/** Every portfolio holding `ticker` now (the company screen's position card). */
+export function useTickerPositions(ticker: string) {
+  const ready = useBackendReady();
+  return useQuery({
+    queryKey: keys.positions(ticker),
+    queryFn: () => api.tickerPositions(ticker),
+    enabled: ready && ticker !== "",
+  });
+}
+
+/** After a ledger change: the valuation, every filtered list and the performance of that
+ * portfolio, and the position cards. */
+export function invalidatePortfolio(client: QueryClient, id: string): void {
+  void client.invalidateQueries({ queryKey: keys.portfolio(id) });
+  void client.invalidateQueries({ queryKey: keys.allTransactions(id) });
+  void client.invalidateQueries({ queryKey: keys.allPerformance(id) });
+  void client.invalidateQueries({ queryKey: keys.allPositions });
 }
 
 export function useDocuments(ticker?: string) {
@@ -269,7 +377,8 @@ export function useReportShare(id: string, enabled: boolean) {
 
 /** After an ingest/index task: everything derived from documents may have changed. */
 export function invalidateDocumentData(client: QueryClient): void {
-  for (const key of ["documents", "document", "financials", "metrics", "watchlist"]) {
+  // holdings show the latest period, document count and key metrics too
+  for (const key of ["documents", "document", "financials", "metrics", "watchlist", "portfolio"]) {
     void client.invalidateQueries({ queryKey: [key] });
   }
 }

@@ -196,11 +196,60 @@ def _report_shares(conn: sqlite3.Connection) -> None:
     )
 
 
+def _portfolio_tables(conn: sqlite3.Connection) -> None:
+    """v5: the portfolio ledger (ADR 0012). Only transactions are stored; positions and profit
+    are recomputed from them. Kept on this machine: nothing here is ever queued for upload."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS portfolios (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            portfolio_json TEXT NOT NULL
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS portfolio_imports (
+            id TEXT PRIMARY KEY,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios (id) ON DELETE CASCADE,
+            file_name TEXT NOT NULL,
+            file_sha256 TEXT NOT NULL,
+            parser TEXT NOT NULL,
+            imported_at TEXT NOT NULL,
+            added INTEGER NOT NULL,
+            skipped INTEGER NOT NULL
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS portfolio_transactions (
+            id TEXT PRIMARY KEY,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios (id) ON DELETE CASCADE,
+            trade_date TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            ticker TEXT,
+            dedup_key TEXT,
+            import_id TEXT REFERENCES portfolio_imports (id) ON DELETE SET NULL,
+            tx_json TEXT NOT NULL,
+            UNIQUE (portfolio_id, dedup_key)
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS portfolio_tx_order "
+        "ON portfolio_transactions (portfolio_id, trade_date, seq)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS portfolio_tx_ticker "
+        "ON portfolio_transactions (portfolio_id, ticker)"
+    )
+
+
 #: Upgrade steps; step ``i`` (0-based) brings the database to version ``i + 2``.
 _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _rebuild_chunks_fts,
     _team_tables,
     _report_shares,
+    _portfolio_tables,
 )
 SCHEMA_VERSION = 1 + len(_MIGRATIONS)
 

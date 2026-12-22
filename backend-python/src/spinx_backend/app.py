@@ -13,6 +13,7 @@ from spinx_backend.api import (
     documents,
     financials,
     market,
+    portfolio,
     reports,
     runs,
     settings,
@@ -56,6 +57,7 @@ def create_app(runtime: Runtime) -> FastAPI:
     app.include_router(analytics.router)
     app.include_router(reports.router)
     app.include_router(watchlist.router)
+    app.include_router(portfolio.router)
     app.include_router(settings.router)
     app.include_router(team.router)
     return app

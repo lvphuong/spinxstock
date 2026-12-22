@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from spinx_backend import __version__
 from spinx_backend.config import AppSettings, TeamSettings, load_settings, save_settings_sections
 from spinx_backend.documents.ocr import OcrEngine, RapidOcrEngine
+from spinx_backend.portfolio.store import PortfolioStore
 from spinx_backend.providers.embeddings.base import EmbeddingProvider
 from spinx_backend.providers.factory import build_embeddings, build_llm
 from spinx_backend.providers.llm.base import LLMProvider
@@ -121,6 +122,9 @@ class Runtime:
 
     def chunks(self) -> ChunkStore:
         return ChunkStore(self.database())
+
+    def portfolios(self) -> PortfolioStore:
+        return PortfolioStore(self.database())
 
     # ------------------------------------------------------------------ team server
 

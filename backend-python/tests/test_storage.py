@@ -249,3 +249,24 @@ def test_database_from_a_newer_build_still_opens(tmp_path: Path) -> None:
     db = Database(path)
     assert db.schema_version() == 99  # never downgraded
     db.close()
+
+
+def test_a_version_4_database_gains_the_portfolio_tables(tmp_path: Path) -> None:
+    path = tmp_path / "v4.sqlite"
+    db = Database(path)
+    doc = "c9" * 32
+    db.save_document(_meta(doc, "2025FY", AuditStatus.AUDITED), [_statement(doc, "2025FY", 7)])
+    db.close()
+    raw = sqlite3.connect(path)  # what the build before the portfolio left behind
+    for table in ("portfolio_transactions", "portfolio_imports", "portfolios"):
+        raw.execute(f"DROP TABLE {table}")
+    raw.execute("PRAGMA user_version = 4")
+    raw.commit()
+    raw.close()
+
+    db = Database(path)
+    assert db.schema_version() == SCHEMA_VERSION == 5
+    tables = {r["name"] for r in db.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"portfolios", "portfolio_imports", "portfolio_transactions"} <= tables
+    assert _best(db, "2025FY") == 7  # data untouched
+    db.close()

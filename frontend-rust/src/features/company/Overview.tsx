@@ -29,6 +29,7 @@ import {
   type PeriodMode,
 } from "../../lib/statements";
 import { useCitation } from "../../state/nav";
+import { PositionCard } from "../portfolio/PositionCard";
 
 const TILES: { id: string; label: string }[] = [
   { id: "valuation.market_cap", label: "Vốn hoá" },
@@ -179,6 +180,7 @@ export function Overview({ ticker, scope }: { ticker: string; scope: ReportScope
     <div className="stack">
       <ErrorAlert error={financials.error} title="Không tải được BCTC" />
       <ErrorAlert error={metrics.error} title="Không tính được chỉ số" />
+      <PositionCard ticker={ticker} />
       <div className="tiles">
         {available && <PriceTile ticker={ticker} bars={bars} />}
         {tiles.map((t) => (

@@ -4,7 +4,8 @@
 // Isolation: a throw-away data folder (SPINX_DATA_DIR) and WebView2 profile, the Windows
 // Credential Manager switched off (SPINX_CREDENTIAL_STORE=off), no inherited SPINX_*/ANTHROPIC_*
 // variables, the local-model provider pointed at an in-process stub (no billed call), and the
-// native file picker replaced by a fixed path list (SPINX_TEST_PICK_FILES).
+// native file picker replaced by a fixed path list (SPINX_TEST_PICK_FILES) and the save dialog by
+// a fixed path (SPINX_TEST_SAVE_FILE).
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -110,6 +111,8 @@ export function sourceBackendCmd(): string[] {
 
 export async function launchApp(options: {
   pickFiles: string[];
+  /** Where the CSV export writes instead of asking (SPINX_TEST_SAVE_FILE). */
+  saveFile?: string;
   /** Sidecar command line; default SPINX_E2E_BACKEND_CMD, else the app's own sidecar. */
   backendCmd?: string[];
 }): Promise<AppSession> {
@@ -128,6 +131,7 @@ export async function launchApp(options: {
     SPINX_DATA_DIR: dataDir,
     SPINX_CREDENTIAL_STORE: "off",
     SPINX_TEST_PICK_FILES: JSON.stringify(options.pickFiles),
+    ...(options.saveFile ? { SPINX_TEST_SAVE_FILE: options.saveFile } : {}),
     SPINX_LLM__PROVIDER: "local",
     SPINX_LLM__LOCAL_BASE_URL: stub.url,
     SPINX_LLM__LOCAL_MODEL: STUB_MODEL,

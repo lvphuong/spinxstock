@@ -40,6 +40,8 @@ pub fn run() {
             commands::team::team_login,
             commands::team::team_logout,
             commands::files::pick_document_files,
+            commands::files::pick_statement_file,
+            commands::files::export_portfolio,
         ])
         .build(tauri::generate_context!());
 

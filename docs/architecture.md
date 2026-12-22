@@ -50,7 +50,7 @@ App desktop phân tích **cơ bản** cổ phiếu Việt Nam (HOSE/HNX/UPCOM), 
 | Thư mục | Nội dung |
 |---|---|
 | `config/settings.toml` | cấu hình (LLM, agent profile, embeddings, market, tools). **Không chứa API key** |
-| `db/spinx.sqlite` | tài liệu, fact đã bóc tách, cache giá/khối ngoại/hồ sơ, đoạn văn + FTS5 + vector (ghi rõ `model_id` embedding), báo cáo phân tích (WAL) |
+| `db/spinx.sqlite` | tài liệu, fact đã bóc tách, cache giá/khối ngoại/hồ sơ, đoạn văn + FTS5 + vector (ghi rõ `model_id` embedding), báo cáo phân tích, sổ giao dịch danh mục (chỉ ở máy này, [`portfolio.md`](portfolio.md)) (WAL) |
 | `vectors/` | dự phòng (GĐ3 lưu vector trong SQLite) |
 | `documents/` | file gốc `<sha256>.pdf\|.xlsx`; `.ocr-cache/<sha256>/` kết quả OCR từng trang |
 | `models/` | model embedding/LLM cục bộ |
@@ -103,5 +103,18 @@ Không đăng nhập thì app chạy y như trên. Thiết kế: [ADR 0011](adr/
 | S5 | Chia sẻ báo cáo, tab "Báo cáo nhóm" (**xong**) |
 | S6 | Tìm kiếm hybrid trên máy chủ (agent tìm được toàn kho nhóm khi đã đăng nhập), worker nhúng tuỳ chọn, tìm báo cáo nhóm (**xong**) |
 | S7 | Tài liệu triển khai VPS, sao lưu/khôi phục thử, rà soát bảo mật, E2E hai máy (**xong phần trong repo**; còn triển khai thật) |
+
+### Danh mục đầu tư (local)
+
+Sổ giao dịch trên máy này. Vị thế, giá vốn, lãi/lỗ và hiệu suất đều tính lại từ sổ, và mỗi mã đang
+nắm có chỉ số cơ bản đi kèm. Dữ liệu danh mục không lên máy chủ nhóm và không vào LLM. Thiết kế:
+[ADR 0012](adr/0012-portfolio-ledger.md), [`portfolio.md`](portfolio.md).
+
+| GĐ | Nội dung |
+|---|---|
+| P0 | Thiết kế (**xong**) |
+| P1 | Sổ giao dịch và vị thế: hợp đồng, migration v5, phát lại sổ, API, màn Danh mục (nắm giữ, giao dịch, nhập tay) (**xong**) |
+| P2 | Nhập sao kê DNSE `.xlsx` (lịch sử lệnh, giao dịch tiền), CSV mẫu (xuất/nhập lại), xem trước và chống trùng (**xong**) |
+| P3 | Hiệu suất (NAV, TWR, XIRR), chỉ số cơ bản gộp, thẻ vị thế trên màn Doanh nghiệp (**xong**) |
 
 Quyết định kiến trúc: [`docs/adr/`](adr/). Giao thức: [`ipc-protocol.md`](ipc-protocol.md).

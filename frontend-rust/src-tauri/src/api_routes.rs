@@ -4,7 +4,8 @@
 //! routes (`/v1/shutdown`), run creation, event streams and team sign-in/sign-out (which carry a
 //! password and a token) have their own commands, and anything not listed here is refused before
 //! a request is made. Path parameters are checked against the
-//! shapes the backend accepts (ticker, document hash, report id, task id).
+//! shapes the backend accepts (ticker, document hash, report id, task id, portfolio and
+//! transaction ids).
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -36,10 +37,12 @@ enum Seg {
     DocumentId,
     ReportId,
     TaskId,
+    PortfolioId,
+    TransactionId,
 }
 
 use HttpMethod::{Delete, Get, Post, Put};
-use Seg::{DocumentId, Lit, ReportId, TaskId, Ticker};
+use Seg::{DocumentId, Lit, PortfolioId, ReportId, TaskId, Ticker, TransactionId};
 
 /// Every route reachable through `api_request` (path segments after the leading `/`).
 const ROUTES: &[(HttpMethod, &[Seg])] = &[
@@ -117,6 +120,79 @@ const ROUTES: &[(HttpMethod, &[Seg])] = &[
             Lit("fetch"),
         ],
     ),
+    // the portfolio ledger (ADR 0012); its CSV export is for the Rust side only
+    (Get, &[Lit("v1"), Lit("portfolios")]),
+    (Post, &[Lit("v1"), Lit("portfolios")]),
+    (Get, &[Lit("v1"), Lit("portfolios"), PortfolioId]),
+    (Put, &[Lit("v1"), Lit("portfolios"), PortfolioId]),
+    (Delete, &[Lit("v1"), Lit("portfolios"), PortfolioId]),
+    (
+        Get,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("transactions"),
+        ],
+    ),
+    (
+        Post,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("transactions"),
+        ],
+    ),
+    (
+        Put,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("transactions"),
+            TransactionId,
+        ],
+    ),
+    (
+        Delete,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("transactions"),
+            TransactionId,
+        ],
+    ),
+    // statement import (P2): the body names a file the user picked with pick_statement_file
+    (
+        Post,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("imports"),
+            Lit("preview"),
+        ],
+    ),
+    (
+        Post,
+        &[Lit("v1"), Lit("portfolios"), PortfolioId, Lit("imports")],
+    ),
+    // performance and the company screen's position card (P3)
+    (
+        Get,
+        &[
+            Lit("v1"),
+            Lit("portfolios"),
+            PortfolioId,
+            Lit("performance"),
+        ],
+    ),
+    (
+        Get,
+        &[Lit("v1"), Lit("portfolios"), Lit("positions"), Ticker],
+    ),
 ];
 
 const MAX_QUERY_VALUE: usize = 200;
@@ -151,9 +227,19 @@ pub fn is_task_id(s: &str) -> bool {
     is_lower_hex(s, 32)
 }
 
-fn is_report_id(s: &str) -> bool {
-    s.strip_prefix("rpt_")
+/// `<prefix>_` followed by 16 lowercase hex digits (report, portfolio and transaction ids).
+fn is_prefixed_id(s: &str, prefix: &str) -> bool {
+    s.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_prefix('_'))
         .is_some_and(|hex| is_lower_hex(hex, 16))
+}
+
+fn is_report_id(s: &str) -> bool {
+    is_prefixed_id(s, "rpt")
+}
+
+pub fn is_portfolio_id(s: &str) -> bool {
+    is_prefixed_id(s, "pf")
 }
 
 fn matches(seg: Seg, value: &str) -> bool {
@@ -163,6 +249,8 @@ fn matches(seg: Seg, value: &str) -> bool {
         DocumentId => is_document_id(value),
         ReportId => is_report_id(value),
         TaskId => is_task_id(value),
+        PortfolioId => is_portfolio_id(value),
+        TransactionId => is_prefixed_id(value, "tx"),
     }
 }
 
@@ -270,6 +358,60 @@ mod tests {
                 Ok(())
             );
         }
+    }
+
+    #[test]
+    fn portfolio_routes_check_their_ids() {
+        let pf = "/v1/portfolios/pf_0123456789abcdef";
+        let tx = format!("{pf}/transactions/tx_fedcba9876543210");
+        for method in [Get, Put, Delete] {
+            assert_eq!(check_route(method, pf), Ok(()), "{method:?}");
+        }
+        for method in [Get, Post] {
+            assert_eq!(check_route(method, "/v1/portfolios"), Ok(()), "{method:?}");
+            let ledger = format!("{pf}/transactions");
+            assert_eq!(check_route(method, &ledger), Ok(()), "{method:?}");
+        }
+        for method in [Put, Delete] {
+            assert_eq!(check_route(method, &tx), Ok(()), "{method:?}");
+        }
+        assert_eq!(check_route(Post, &format!("{pf}/imports/preview")), Ok(()));
+        assert_eq!(check_route(Post, &format!("{pf}/imports")), Ok(()));
+        assert_eq!(check_route(Get, &format!("{pf}/performance")), Ok(()));
+        assert_eq!(check_route(Get, "/v1/portfolios/positions/HPG"), Ok(()));
+        for (method, path) in [
+            (Post, format!("{pf}/performance")),
+            (Get, "/v1/portfolios/positions/hpg".to_owned()),
+            (Get, "/v1/portfolios/positions".to_owned()),
+            (
+                Get,
+                "/v1/portfolios/pf_0123456789abcdef/positions/HPG".to_owned(),
+            ),
+            (Get, format!("{pf}/imports")),
+            (Get, format!("{pf}/imports/preview")),
+            (
+                Post,
+                "/v1/portfolios/pf_0123456789abcdeX/imports".to_owned(),
+            ),
+            (Get, "/v1/portfolios/pf_0123456789ABCDEF".to_owned()),
+            (Get, "/v1/portfolios/rpt_0123456789abcdef".to_owned()),
+            (Get, "/v1/portfolios/pf_0123456789abcde".to_owned()),
+            (Get, "/v1/portfolios/tx_0123456789abcdef".to_owned()),
+            (Put, format!("{pf}/transactions/pf_fedcba9876543210")),
+            (Get, tx.clone()),
+            (Delete, "/v1/portfolios".to_owned()),
+            (Get, format!("{pf}/export")),
+        ] {
+            assert!(
+                matches!(
+                    check_route(method, &path),
+                    Err(RouteError::NotAllowed { .. })
+                ),
+                "{method:?} {path}"
+            );
+        }
+        // the CSV export (P2) is fetched by the Rust side only
+        assert!(check_route(Get, &format!("{pf}/export.csv")).is_err());
     }
 
     #[test]

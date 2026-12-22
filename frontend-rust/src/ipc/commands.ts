@@ -133,3 +133,18 @@ export function teamLogout(): Promise<TeamStatus> {
 export function pickDocumentFiles(): Promise<string[]> {
   return inTauri ? call<string[]>("pick_document_files") : web.desktopOnly();
 }
+
+/** Native picker for one statement to import (DNSE .xlsx or spinxstock .csv); null when cancelled. */
+export function pickStatementFile(): Promise<string | null> {
+  return inTauri ? call<string | null>("pick_statement_file") : web.desktopOnly();
+}
+
+/**
+ * Save a portfolio's ledger as CSV. The save dialog (Rust) chooses the path; `suggestedName` only
+ * pre-fills it. Returns the path written, or null when the user cancelled.
+ */
+export function exportPortfolio(portfolioId: string, suggestedName: string): Promise<string | null> {
+  return inTauri
+    ? call<string | null>("export_portfolio", { portfolioId, suggestedName })
+    : web.desktopOnly();
+}

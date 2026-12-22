@@ -42,9 +42,13 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
         # Never echo what was sent: the body may hold a password (team server sign-in).
         errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
+        # A model's own check (a Vietnamese sentence) says more than the generic message.
+        checks = [str(e["msg"]) for e in exc.errors() if e.get("type") == "value_error"]
         body = ErrorBody(
             code=ErrorCode.VALIDATION_ERROR,
-            message="Dữ liệu gửi lên không hợp lệ",
+            message=checks[0].removeprefix("Value error, ")
+            if checks
+            else "Dữ liệu gửi lên không hợp lệ",
             detail=str(errors),
         )
         return _json(422, body)

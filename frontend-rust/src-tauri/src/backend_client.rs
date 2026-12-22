@@ -152,6 +152,20 @@ impl BackendClient {
         Ok(ensure_success(response).await?.bytes().await?)
     }
 
+    /// A portfolio's ledger as the spinxstock CSV, for `export_portfolio` (the route is not in
+    /// the webview's allowlist).
+    pub async fn portfolio_csv(&self, portfolio_id: &str) -> Result<Bytes, BackendError> {
+        let response = self
+            .request(
+                Method::GET,
+                &format!("/v1/portfolios/{}/export.csv", encode_segment(portfolio_id)),
+            )
+            .timeout(API_TIMEOUT)
+            .send()
+            .await?;
+        Ok(ensure_success(response).await?.bytes().await?)
+    }
+
     /// Open the SSE stream of a run, resuming after `last_event_id` (0 = from the start).
     pub async fn open_run_events(
         &self,

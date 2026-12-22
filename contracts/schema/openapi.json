@@ -14,6 +14,27 @@
         "title": "AccountingRegime",
         "type": "string"
       },
+      "AggregateExclusion": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "reason"
+        ],
+        "title": "AggregateExclusion",
+        "type": "object"
+      },
       "ApiSource": {
         "additionalProperties": false,
         "description": "A value fetched from a market-data provider.",
@@ -222,6 +243,55 @@
           "kind"
         ],
         "title": "CitedQuantity",
+        "type": "object"
+      },
+      "ClosedPosition": {
+        "additionalProperties": false,
+        "description": "A ticker no longer held that still counts: realized profit or dividends.",
+        "properties": {
+          "dividend_income": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Dividend Income",
+            "type": "string"
+          },
+          "last_date": {
+            "format": "date",
+            "title": "Last Date",
+            "type": "string"
+          },
+          "name_vi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Vi"
+          },
+          "realized_pl": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Realized Pl",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "name_vi",
+          "realized_pl",
+          "dividend_income",
+          "last_date"
+        ],
+        "title": "ClosedPosition",
         "type": "object"
       },
       "CompanyProfile": {
@@ -1417,6 +1487,257 @@
         "title": "HealthStatus",
         "type": "string"
       },
+      "Holding": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_cost": {
+            "description": "Giá vốn bình quân, VND/cổ phiếu, đã gồm phí mua.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Avg Cost",
+            "type": "string"
+          },
+          "cost_value": {
+            "description": "Tổng giá vốn đang nắm, VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Cost Value",
+            "type": "string"
+          },
+          "dividend_income": {
+            "description": "Cổ tức tiền sau thuế đã được hưởng, VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Dividend Income",
+            "type": "string"
+          },
+          "document_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exchange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Key Metrics",
+            "type": "array"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_period": {
+            "anyOf": [
+              {
+                "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+                "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Period"
+          },
+          "market_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Số lượng × giá đóng cửa; null khi chưa có giá.",
+            "title": "Market Value"
+          },
+          "name_vi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Vi"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pending_quantity": {
+            "default": 0,
+            "description": "Phần chưa về tài khoản (cổ tức cổ phiếu, quyền mua).",
+            "minimum": 0.0,
+            "title": "Pending Quantity",
+            "type": "integer"
+          },
+          "quantity": {
+            "description": "Số cổ phiếu được hưởng, gồm phần chờ về.",
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "realized_pl": {
+            "description": "Lãi/lỗ đã thực hiện của mã, VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Realized Pl",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "unrealized_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pct"
+          },
+          "unrealized_pl": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pl"
+          },
+          "weight_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tỷ trọng theo giá trị; null khi có mã trong danh mục chưa có giá.",
+            "title": "Weight Pct"
+          }
+        },
+        "required": [
+          "ticker",
+          "name_vi",
+          "exchange",
+          "quantity",
+          "pending_quantity",
+          "avg_cost",
+          "cost_value",
+          "last_close",
+          "market_value",
+          "unrealized_pl",
+          "unrealized_pct",
+          "weight_pct",
+          "realized_pl",
+          "dividend_income",
+          "key_metrics",
+          "latest_period",
+          "document_count",
+          "notes"
+        ],
+        "title": "Holding",
+        "type": "object"
+      },
+      "ImportRow": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "row_no": {
+            "description": "Số dòng trong file (dòng của Excel, hoặc của CSV).",
+            "minimum": 1.0,
+            "title": "Row No",
+            "type": "integer"
+          },
+          "source_text": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nội dung dòng trên sao kê, để đối chiếu.",
+            "title": "Source Text"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportRowStatus"
+          },
+          "transaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransactionDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "row_no",
+          "status",
+          "transaction",
+          "source_text",
+          "message"
+        ],
+        "title": "ImportRow",
+        "type": "object"
+      },
+      "ImportRowStatus": {
+        "enum": [
+          "new",
+          "duplicate",
+          "skipped",
+          "error"
+        ],
+        "title": "ImportRowStatus",
+        "type": "string"
+      },
       "IngestStatus": {
         "enum": [
           "pending",
@@ -1997,6 +2318,116 @@
         "title": "MetricSet",
         "type": "object"
       },
+      "MonthReturn": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "partial": {
+            "default": false,
+            "description": "Tháng không được tính trọn (đầu/cuối khoảng, thiếu giá).",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          }
+        },
+        "required": [
+          "month",
+          "return_pct",
+          "partial"
+        ],
+        "title": "MonthReturn",
+        "type": "object"
+      },
+      "NavPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "carried": {
+            "description": "Mã không có phiên hôm đó, tính theo giá đóng cửa gần nhất trước đó.",
+            "items": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            "title": "Carried",
+            "type": "array"
+          },
+          "date": {
+            "description": "Một phiên có giá đóng cửa.",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "flow_in": {
+            "description": "Vốn đưa vào danh mục trong phiên (≥ 0).",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Flow In",
+            "type": "string"
+          },
+          "flow_out": {
+            "description": "Vốn rút ra khỏi danh mục trong phiên (≥ 0).",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Flow Out",
+            "type": "string"
+          },
+          "nav": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị tài sản ròng cuối phiên; null khi có mã đang nắm chưa có giá.",
+            "title": "Nav"
+          },
+          "net_invested": {
+            "description": "Vốn đưa vào trừ vốn rút ra, luỹ kế từ đầu.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Net Invested",
+            "type": "string"
+          },
+          "twr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lợi suất theo thời gian luỹ kế từ đầu khoảng, %.",
+            "title": "Twr Pct"
+          }
+        },
+        "required": [
+          "date",
+          "nav",
+          "flow_in",
+          "flow_out",
+          "net_invested",
+          "twr_pct",
+          "carried"
+        ],
+        "title": "NavPoint",
+        "type": "object"
+      },
       "PageQualitySummary": {
         "additionalProperties": false,
         "properties": {
@@ -2032,6 +2463,739 @@
           "empty"
         ],
         "title": "PageQualitySummary",
+        "type": "object"
+      },
+      "PerformanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phiên cuối cùng có giá.",
+            "title": "End"
+          },
+          "flow_in": {
+            "description": "Tổng vốn đưa vào trong khoảng.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Flow In",
+            "type": "string"
+          },
+          "flow_out": {
+            "description": "Tổng vốn rút ra trong khoảng.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Flow Out",
+            "type": "string"
+          },
+          "missing_prices": {
+            "description": "Mã thiếu giá ở một số phiên đang nắm.",
+            "items": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            "title": "Missing Prices",
+            "type": "array"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthReturn"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "nav_end": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nav End"
+          },
+          "nav_start": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NAV trước khoảng (cuối phiên liền trước); 0 khi bắt đầu từ sổ.",
+            "title": "Nav Start"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/NavPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "pattern": "^pf_[0-9a-f]{16}$",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "profit": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NAV cuối − NAV đầu − vốn vào + vốn ra.",
+            "title": "Profit"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phiên đầu tiên của chuỗi.",
+            "title": "Start"
+          },
+          "twr_annualized_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TWR năm hoá; chỉ khi khoảng dài từ một năm.",
+            "title": "Twr Annualized Pct"
+          },
+          "twr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lợi suất theo thời gian (TWR), %.",
+            "title": "Twr Pct"
+          },
+          "warnings": {
+            "description": "Điểm nên kiểm tra lại trong sổ (sự kiện quyền...).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "xirr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lợi suất theo dòng tiền (XIRR), năm hoá, %.",
+            "title": "Xirr Pct"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "start",
+          "end",
+          "points",
+          "nav_start",
+          "nav_end",
+          "flow_in",
+          "flow_out",
+          "profit",
+          "twr_pct",
+          "twr_annualized_pct",
+          "xirr_pct",
+          "months",
+          "missing_prices",
+          "warnings",
+          "notes"
+        ],
+        "title": "PerformanceView",
+        "type": "object"
+      },
+      "Portfolio": {
+        "additionalProperties": false,
+        "properties": {
+          "broker": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Công ty chứng khoán.",
+            "title": "Broker"
+          },
+          "buy_fee_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form.",
+            "title": "Buy Fee Pct"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "pattern": "^pf_[0-9a-f]{16}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sell_fee_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form.",
+            "title": "Sell Fee Pct"
+          },
+          "sell_tax_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thuế bán (%), chỉ dùng để điền sẵn form.",
+            "title": "Sell Tax Pct"
+          },
+          "track_cash": {
+            "default": false,
+            "description": "Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.",
+            "title": "Track Cash",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "broker",
+          "track_cash",
+          "buy_fee_pct",
+          "sell_fee_pct",
+          "sell_tax_pct",
+          "id",
+          "created_at"
+        ],
+        "title": "Portfolio",
+        "type": "object"
+      },
+      "PortfolioInput": {
+        "additionalProperties": false,
+        "properties": {
+          "broker": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Công ty chứng khoán.",
+            "title": "Broker"
+          },
+          "buy_fee_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form.",
+            "title": "Buy Fee Pct"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sell_fee_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form.",
+            "title": "Sell Fee Pct"
+          },
+          "sell_tax_pct": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thuế bán (%), chỉ dùng để điền sẵn form.",
+            "title": "Sell Tax Pct"
+          },
+          "track_cash": {
+            "default": false,
+            "description": "Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.",
+            "title": "Track Cash",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PortfolioInput",
+        "type": "object"
+      },
+      "PortfolioMetric": {
+        "additionalProperties": false,
+        "description": "A fundamental ratio of the whole portfolio, weighted by market value (not a\n:class:`Metric`: it has no ticker and no reporting period of its own).",
+        "properties": {
+          "coverage_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phần trăm giá trị danh mục nằm trong phép tính.",
+            "title": "Coverage Pct"
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/AggregateExclusion"
+            },
+            "title": "Excluded",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "included": {
+            "items": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            "title": "Included",
+            "type": "array"
+          },
+          "label_vi": {
+            "title": "Label Vi",
+            "type": "string"
+          },
+          "metric_id": {
+            "description": "Ví dụ 'portfolio.pe_weighted'.",
+            "title": "Metric Id",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "sources": {
+            "description": "ComputedSource: input_fact_ids là id các chỉ số của từng mã đã dùng.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "api": "#/components/schemas/ApiSource",
+                  "computed": "#/components/schemas/ComputedSource",
+                  "document": "#/components/schemas/DocumentSource"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiSource"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputedSource"
+                }
+              ]
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null khi không mã nào tính được.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "metric_id",
+          "label_vi",
+          "value",
+          "unit",
+          "formula",
+          "coverage_pct",
+          "included",
+          "excluded",
+          "sources",
+          "notes"
+        ],
+        "title": "PortfolioMetric",
+        "type": "object"
+      },
+      "PortfolioTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "description": "Ngày tính sổ.",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "cash": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chỉ khi theo dõi tiền mặt.",
+            "title": "Cash"
+          },
+          "cost_value": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Cost Value",
+            "type": "string"
+          },
+          "dividend_income": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Dividend Income",
+            "type": "string"
+          },
+          "dividend_receivable": {
+            "description": "Cổ tức tiền đã qua ngày GDKHQ nhưng chưa nhận.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Dividend Receivable",
+            "type": "string"
+          },
+          "holding_count": {
+            "minimum": 0.0,
+            "title": "Holding Count",
+            "type": "integer"
+          },
+          "interest_income": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Interest Income",
+            "type": "string"
+          },
+          "market_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null khi có mã chưa có giá (xem missing_prices).",
+            "title": "Market Value"
+          },
+          "missing_prices": {
+            "items": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            "title": "Missing Prices",
+            "type": "array"
+          },
+          "nav": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giá trị cổ phiếu + cổ tức phải thu (+ tiền mặt nếu theo dõi).",
+            "title": "Nav"
+          },
+          "net_deposits": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nộp trừ rút; chỉ khi theo dõi tiền mặt.",
+            "title": "Net Deposits"
+          },
+          "other_fees": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Other Fees",
+            "type": "string"
+          },
+          "partial": {
+            "default": false,
+            "description": "Có mã đang nắm chưa có giá.",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phiên giá đóng cửa mới nhất được dùng.",
+            "title": "Price Date"
+          },
+          "realized_pl": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Realized Pl",
+            "type": "string"
+          },
+          "taxes": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Taxes",
+            "type": "string"
+          },
+          "total_pl": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chưa thực hiện + đã thực hiện + cổ tức + lãi tiền gửi − phí khác.",
+            "title": "Total Pl"
+          },
+          "trading_fees": {
+            "description": "Phí mua/bán (đã nằm trong giá vốn và tiền bán).",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Trading Fees",
+            "type": "string"
+          },
+          "unrealized_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pct"
+          },
+          "unrealized_pl": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pl"
+          }
+        },
+        "required": [
+          "as_of",
+          "price_date",
+          "holding_count",
+          "cost_value",
+          "market_value",
+          "unrealized_pl",
+          "unrealized_pct",
+          "realized_pl",
+          "dividend_income",
+          "dividend_receivable",
+          "interest_income",
+          "trading_fees",
+          "other_fees",
+          "taxes",
+          "cash",
+          "net_deposits",
+          "nav",
+          "total_pl",
+          "partial",
+          "missing_prices"
+        ],
+        "title": "PortfolioTotals",
+        "type": "object"
+      },
+      "PortfolioView": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregates": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioMetric"
+            },
+            "title": "Aggregates",
+            "type": "array"
+          },
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/ClosedPosition"
+            },
+            "title": "Closed",
+            "type": "array"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "portfolio": {
+            "$ref": "#/components/schemas/Portfolio"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PortfolioTotals"
+          },
+          "transaction_count": {
+            "minimum": 0.0,
+            "title": "Transaction Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio",
+          "holdings",
+          "closed",
+          "totals",
+          "aggregates",
+          "transaction_count",
+          "notes"
+        ],
+        "title": "PortfolioView",
         "type": "object"
       },
       "PriceBarEOD": {
@@ -2836,6 +4000,196 @@
         "title": "SettingsView",
         "type": "object"
       },
+      "StatementCommitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accept_rows": {
+            "description": "Các dòng 'mới' người dùng chọn nhập.",
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 20000,
+            "title": "Accept Rows",
+            "type": "array"
+          },
+          "file_sha256": {
+            "description": "Mã băm từ bước xem trước: file đổi thì không nhập.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "file_sha256",
+          "accept_rows"
+        ],
+        "title": "StatementCommitRequest",
+        "type": "object"
+      },
+      "StatementCommitResult": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "minimum": 0.0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null khi không có dòng nào được nhập.",
+            "title": "Import Id"
+          },
+          "skipped": {
+            "description": "Dòng được chọn nhưng không còn là 'mới'.",
+            "minimum": 0.0,
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "import_id",
+          "added",
+          "skipped"
+        ],
+        "title": "StatementCommitResult",
+        "type": "object"
+      },
+      "StatementParser": {
+        "enum": [
+          "dnse_orders",
+          "dnse_cash",
+          "spinx_csv"
+        ],
+        "title": "StatementParser",
+        "type": "string"
+      },
+      "StatementPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "duplicate_count": {
+            "minimum": 0.0,
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "error_count": {
+            "minimum": 0.0,
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "new_count": {
+            "minimum": 0.0,
+            "title": "New Count",
+            "type": "integer"
+          },
+          "parser": {
+            "$ref": "#/components/schemas/StatementParser"
+          },
+          "parser_label": {
+            "title": "Parser Label",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "skipped_count": {
+            "minimum": 0.0,
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parser",
+          "parser_label",
+          "file_name",
+          "file_sha256",
+          "period_start",
+          "period_end",
+          "rows",
+          "new_count",
+          "duplicate_count",
+          "skipped_count",
+          "error_count",
+          "warnings"
+        ],
+        "title": "StatementPreview",
+        "type": "object"
+      },
+      "StatementPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Đường dẫn tuyệt đối tới file .xlsx/.csv.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "StatementPreviewRequest",
+        "type": "object"
+      },
       "StatementType": {
         "enum": [
           "balance_sheet",
@@ -3286,6 +4640,636 @@
         ],
         "title": "TeamUser",
         "type": "object"
+      },
+      "TickerPosition": {
+        "additionalProperties": false,
+        "description": "One portfolio's position in a ticker, for the company screen.",
+        "properties": {
+          "avg_cost": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Avg Cost",
+            "type": "string"
+          },
+          "cost_value": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Cost Value",
+            "type": "string"
+          },
+          "dividend_income": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Dividend Income",
+            "type": "string"
+          },
+          "market_value": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Value"
+          },
+          "pending_quantity": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Pending Quantity",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "pattern": "^pf_[0-9a-f]{16}$",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "quantity": {
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "realized_pl": {
+            "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Realized Pl",
+            "type": "string"
+          },
+          "unrealized_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pct"
+          },
+          "unrealized_pl": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pl"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "portfolio_name",
+          "quantity",
+          "pending_quantity",
+          "avg_cost",
+          "cost_value",
+          "market_value",
+          "unrealized_pl",
+          "unrealized_pct",
+          "realized_pl",
+          "dividend_income",
+          "price_date"
+        ],
+        "title": "TickerPosition",
+        "type": "object"
+      },
+      "Transaction": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.",
+            "title": "Amount"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ex_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.",
+            "title": "Ex Date"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND.",
+            "title": "Fee"
+          },
+          "id": {
+            "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+            "pattern": "^tx_[0-9a-f]{16}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "portfolio_id": {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "pattern": "^pf_[0-9a-f]{16}$",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.",
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "seq": {
+            "description": "Thứ tự nhập trong cùng ngày.",
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "settle_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.",
+            "title": "Settle Date"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransactionSource",
+            "default": "manual"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.",
+            "title": "Tax"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "trade_date": {
+            "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "trade_date",
+          "ex_date",
+          "settle_date",
+          "ticker",
+          "quantity",
+          "price",
+          "amount",
+          "fee",
+          "tax",
+          "note",
+          "id",
+          "portfolio_id",
+          "seq",
+          "source",
+          "import_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Transaction",
+        "type": "object"
+      },
+      "TransactionDraft": {
+        "additionalProperties": false,
+        "description": "A transaction read from a statement, not yet in the ledger (an output model of its own,\nso that :class:`TransactionInput` keeps its input schema).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.",
+            "title": "Amount"
+          },
+          "ex_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.",
+            "title": "Ex Date"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND.",
+            "title": "Fee"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.",
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "settle_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.",
+            "title": "Settle Date"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.",
+            "title": "Tax"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "trade_date": {
+            "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "trade_date",
+          "ex_date",
+          "settle_date",
+          "ticker",
+          "quantity",
+          "price",
+          "amount",
+          "fee",
+          "tax",
+          "note"
+        ],
+        "title": "TransactionDraft",
+        "type": "object"
+      },
+      "TransactionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.",
+            "title": "Amount"
+          },
+          "ex_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.",
+            "title": "Ex Date"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND.",
+            "title": "Fee"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.",
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "settle_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.",
+            "title": "Settle Date"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.",
+            "title": "Tax"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                "pattern": "^[A-Z0-9]{3,10}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "trade_date": {
+            "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "trade_date"
+        ],
+        "title": "TransactionInput",
+        "type": "object"
+      },
+      "TransactionKind": {
+        "enum": [
+          "buy",
+          "sell",
+          "opening",
+          "transfer_out",
+          "dividend_cash",
+          "dividend_stock",
+          "rights",
+          "deposit",
+          "withdraw",
+          "fee",
+          "interest"
+        ],
+        "title": "TransactionKind",
+        "type": "string"
+      },
+      "TransactionSource": {
+        "enum": [
+          "manual",
+          "import"
+        ],
+        "title": "TransactionSource",
+        "type": "string"
       },
       "Unit": {
         "enum": [
@@ -4641,6 +6625,1240 @@
         "summary": "Get Profile",
         "tags": [
           "market"
+        ]
+      }
+    },
+    "/v1/portfolios": {
+      "get": {
+        "operationId": "list_portfolios_v1_portfolios_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Portfolio"
+                  },
+                  "title": "Response List Portfolios V1 Portfolios Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Portfolios",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "post": {
+        "operationId": "create_portfolio_v1_portfolios_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Portfolio",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/positions/{ticker}": {
+      "get": {
+        "description": "Every portfolio holding ``ticker`` now (the company screen's \"Vị thế của bạn\").",
+        "operationId": "positions_in_v1_portfolios_positions__ticker__get",
+        "parameters": [
+          {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TickerPosition"
+                  },
+                  "title": "Response Positions In V1 Portfolios Positions  Ticker  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Positions In",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}": {
+      "delete": {
+        "operationId": "delete_portfolio_v1_portfolios__portfolio_id__delete",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Portfolio",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "get": {
+        "operationId": "get_portfolio_v1_portfolios__portfolio_id__get",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Lấy giá mới cho các mã đang nắm trước khi tính.",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Lấy giá mới cho các mã đang nắm trước khi tính.",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Portfolio",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "put": {
+        "operationId": "update_portfolio_v1_portfolios__portfolio_id__put",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Portfolio",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/export.csv": {
+      "get": {
+        "description": "The ledger as the spinxstock CSV. Called by the Rust core only (it writes the file); the\nwebview's route allowlist does not include it.",
+        "operationId": "export_portfolio_v1_portfolios__portfolio_id__export_csv_get",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Portfolio",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/imports": {
+      "post": {
+        "operationId": "commit_import_v1_portfolios__portfolio_id__imports_post",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementCommitResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Import",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/imports/preview": {
+      "post": {
+        "description": "Read a statement and say, line by line, what importing it would add.",
+        "operationId": "preview_import_v1_portfolios__portfolio_id__imports_preview_post",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Import",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/performance": {
+      "get": {
+        "operationId": "get_performance_v1_portfolios__portfolio_id__performance_get",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Tính từ ngày này (mặc định: đầu sổ).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tính từ ngày này (mặc định: đầu sổ).",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Tải giá đóng cửa còn thiếu cho những ngày từng nắm mỗi mã.",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Tải giá đóng cửa còn thiếu cho những ngày từng nắm mỗi mã.",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Performance",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "list_transactions_v1_portfolios__portfolio_id__transactions_get",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+                  "pattern": "^[A-Z0-9]{3,10}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticker"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TransactionKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Transaction"
+                  },
+                  "title": "Response List Transactions V1 Portfolios  Portfolio Id  Transactions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Transactions",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "post": {
+        "operationId": "add_transaction_v1_portfolios__portfolio_id__transactions_post",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Transaction",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/transactions/{transaction_id}": {
+      "delete": {
+        "operationId": "delete_transaction_v1_portfolios__portfolio_id__transactions__transaction_id__delete",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+              "pattern": "^tx_[0-9a-f]{16}$",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Transaction",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "put": {
+        "operationId": "update_transaction_v1_portfolios__portfolio_id__transactions__transaction_id__put",
+        "parameters": [
+          {
+            "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+              "pattern": "^pf_[0-9a-f]{16}$",
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+              "pattern": "^tx_[0-9a-f]{16}$",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-spinx-protocol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spinx-Protocol"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Transaction",
+        "tags": [
+          "portfolio"
         ]
       }
     },

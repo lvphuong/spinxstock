@@ -122,7 +122,11 @@ function SourceItem({ source, autoPreview }: { source: SourceRef; autoPreview: b
               <code>{source.formula_id}</code>
             </dd>
             <dt>Đầu vào</dt>
-            <dd>{source.input_fact_ids.length} số liệu đã bóc tách</dd>
+            <dd>
+              {source.formula_id.startsWith("portfolio.")
+                ? `chỉ số của ${source.input_fact_ids.length} mã trong danh mục`
+                : `${source.input_fact_ids.length} số liệu đã bóc tách`}
+            </dd>
           </dl>
         </li>
       );

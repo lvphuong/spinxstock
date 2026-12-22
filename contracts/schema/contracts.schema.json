@@ -15,6 +15,25 @@
       "title": "AccountingRegime",
       "type": "string"
     },
+    "AggregateExclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "reason"
+      ],
+      "title": "AggregateExclusion",
+      "type": "object"
+    },
     "ApiSource": {
       "additionalProperties": false,
       "description": "A value fetched from a market-data provider.",
@@ -298,6 +317,51 @@
         "kind"
       ],
       "title": "CitedQuantity",
+      "type": "object"
+    },
+    "ClosedPosition": {
+      "additionalProperties": false,
+      "description": "A ticker no longer held that still counts: realized profit or dividends.",
+      "properties": {
+        "dividend_income": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "last_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "name_vi": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "realized_pl": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticker",
+        "name_vi",
+        "realized_pl",
+        "dividend_income",
+        "last_date"
+      ],
+      "title": "ClosedPosition",
       "type": "object"
     },
     "CompanyProfile": {
@@ -1444,6 +1508,249 @@
       "title": "HealthStatus",
       "type": "string"
     },
+    "Holding": {
+      "additionalProperties": false,
+      "properties": {
+        "avg_cost": {
+          "description": "Giá vốn bình quân, VND/cổ phiếu, đã gồm phí mua.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "cost_value": {
+          "description": "Tổng giá vốn đang nắm, VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "dividend_income": {
+          "description": "Cổ tức tiền sau thuế đã được hưởng, VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "document_count": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "exchange": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Exchange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "key_metrics": {
+          "items": {
+            "$ref": "#/definitions/Metric"
+          },
+          "type": "array"
+        },
+        "last_close": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LastClose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "latest_period": {
+          "anyOf": [
+            {
+              "description": "Kỳ báo cáo theo năm tài chính: 2025Q3 (quý 3), 2025H1 (bán niên), 20259M (lũy kế 9 tháng), 2025FY (cả năm). Năm là năm tài chính chứa ngày kết thúc kỳ.",
+              "pattern": "^\\d{4}(Q[1-4]|H[12]|9M|FY)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "market_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số lượng × giá đóng cửa; null khi chưa có giá."
+        },
+        "name_vi": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pending_quantity": {
+          "default": 0,
+          "description": "Phần chưa về tài khoản (cổ tức cổ phiếu, quyền mua).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quantity": {
+          "description": "Số cổ phiếu được hưởng, gồm phần chờ về.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "realized_pl": {
+          "description": "Lãi/lỗ đã thực hiện của mã, VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "ticker": {
+          "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+          "pattern": "^[A-Z0-9]{3,10}$",
+          "type": "string"
+        },
+        "unrealized_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unrealized_pl": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "weight_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tỷ trọng theo giá trị; null khi có mã trong danh mục chưa có giá."
+        }
+      },
+      "required": [
+        "ticker",
+        "name_vi",
+        "exchange",
+        "quantity",
+        "pending_quantity",
+        "avg_cost",
+        "cost_value",
+        "last_close",
+        "market_value",
+        "unrealized_pl",
+        "unrealized_pct",
+        "weight_pct",
+        "realized_pl",
+        "dividend_income",
+        "key_metrics",
+        "latest_period",
+        "document_count",
+        "notes"
+      ],
+      "title": "Holding",
+      "type": "object"
+    },
+    "ImportRow": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "row_no": {
+          "description": "Số dòng trong file (dòng của Excel, hoặc của CSV).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source_text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nội dung dòng trên sao kê, để đối chiếu."
+        },
+        "status": {
+          "$ref": "#/definitions/ImportRowStatus"
+        },
+        "transaction": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TransactionDraft"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "row_no",
+        "status",
+        "transaction",
+        "source_text",
+        "message"
+      ],
+      "title": "ImportRow",
+      "type": "object"
+    },
+    "ImportRowStatus": {
+      "enum": [
+        "new",
+        "duplicate",
+        "skipped",
+        "error"
+      ],
+      "title": "ImportRowStatus",
+      "type": "string"
+    },
     "IngestStatus": {
       "enum": [
         "pending",
@@ -1972,6 +2279,108 @@
       "title": "MetricSet",
       "type": "object"
     },
+    "MonthReturn": {
+      "additionalProperties": false,
+      "properties": {
+        "month": {
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+          "type": "string"
+        },
+        "partial": {
+          "default": false,
+          "description": "Tháng không được tính trọn (đầu/cuối khoảng, thiếu giá).",
+          "type": "boolean"
+        },
+        "return_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "month",
+        "return_pct",
+        "partial"
+      ],
+      "title": "MonthReturn",
+      "type": "object"
+    },
+    "NavPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "carried": {
+          "description": "Mã không có phiên hôm đó, tính theo giá đóng cửa gần nhất trước đó.",
+          "items": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "date": {
+          "description": "Một phiên có giá đóng cửa.",
+          "format": "date",
+          "type": "string"
+        },
+        "flow_in": {
+          "description": "Vốn đưa vào danh mục trong phiên (≥ 0).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "flow_out": {
+          "description": "Vốn rút ra khỏi danh mục trong phiên (≥ 0).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "nav": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Giá trị tài sản ròng cuối phiên; null khi có mã đang nắm chưa có giá."
+        },
+        "net_invested": {
+          "description": "Vốn đưa vào trừ vốn rút ra, luỹ kế từ đầu.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "twr_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lợi suất theo thời gian luỹ kế từ đầu khoảng, %."
+        }
+      },
+      "required": [
+        "date",
+        "nav",
+        "flow_in",
+        "flow_out",
+        "net_invested",
+        "twr_pct",
+        "carried"
+      ],
+      "title": "NavPoint",
+      "type": "object"
+    },
     "PageQualitySummary": {
       "additionalProperties": false,
       "properties": {
@@ -2003,6 +2412,700 @@
         "empty"
       ],
       "title": "PageQualitySummary",
+      "type": "object"
+    },
+    "PerformanceView": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Phiên cuối cùng có giá."
+        },
+        "flow_in": {
+          "description": "Tổng vốn đưa vào trong khoảng.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "flow_out": {
+          "description": "Tổng vốn rút ra trong khoảng.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "missing_prices": {
+          "description": "Mã thiếu giá ở một số phiên đang nắm.",
+          "items": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "months": {
+          "items": {
+            "$ref": "#/definitions/MonthReturn"
+          },
+          "type": "array"
+        },
+        "nav_end": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nav_start": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "NAV trước khoảng (cuối phiên liền trước); 0 khi bắt đầu từ sổ."
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/definitions/NavPoint"
+          },
+          "type": "array"
+        },
+        "portfolio_id": {
+          "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+          "pattern": "^pf_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "profit": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "NAV cuối − NAV đầu − vốn vào + vốn ra."
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Phiên đầu tiên của chuỗi."
+        },
+        "twr_annualized_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "TWR năm hoá; chỉ khi khoảng dài từ một năm."
+        },
+        "twr_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lợi suất theo thời gian (TWR), %."
+        },
+        "warnings": {
+          "description": "Điểm nên kiểm tra lại trong sổ (sự kiện quyền...).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "xirr_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lợi suất theo dòng tiền (XIRR), năm hoá, %."
+        }
+      },
+      "required": [
+        "portfolio_id",
+        "start",
+        "end",
+        "points",
+        "nav_start",
+        "nav_end",
+        "flow_in",
+        "flow_out",
+        "profit",
+        "twr_pct",
+        "twr_annualized_pct",
+        "xirr_pct",
+        "months",
+        "missing_prices",
+        "warnings",
+        "notes"
+      ],
+      "title": "PerformanceView",
+      "type": "object"
+    },
+    "Portfolio": {
+      "additionalProperties": false,
+      "properties": {
+        "broker": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Công ty chứng khoán."
+        },
+        "buy_fee_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form."
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+          "pattern": "^pf_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sell_fee_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form."
+        },
+        "sell_tax_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thuế bán (%), chỉ dùng để điền sẵn form."
+        },
+        "track_cash": {
+          "default": false,
+          "description": "Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "broker",
+        "track_cash",
+        "buy_fee_pct",
+        "sell_fee_pct",
+        "sell_tax_pct",
+        "id",
+        "created_at"
+      ],
+      "title": "Portfolio",
+      "type": "object"
+    },
+    "PortfolioInput": {
+      "additionalProperties": false,
+      "properties": {
+        "broker": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Công ty chứng khoán."
+        },
+        "buy_fee_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form."
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sell_fee_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form."
+        },
+        "sell_tax_pct": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thuế bán (%), chỉ dùng để điền sẵn form."
+        },
+        "track_cash": {
+          "default": false,
+          "description": "Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PortfolioInput",
+      "type": "object"
+    },
+    "PortfolioMetric": {
+      "additionalProperties": false,
+      "description": "A fundamental ratio of the whole portfolio, weighted by market value (not a\n:class:`Metric`: it has no ticker and no reporting period of its own).",
+      "properties": {
+        "coverage_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Phần trăm giá trị danh mục nằm trong phép tính."
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/definitions/AggregateExclusion"
+          },
+          "type": "array"
+        },
+        "formula": {
+          "type": "string"
+        },
+        "included": {
+          "items": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "label_vi": {
+          "type": "string"
+        },
+        "metric_id": {
+          "description": "Ví dụ 'portfolio.pe_weighted'.",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "description": "ComputedSource: input_fact_ids là id các chỉ số của từng mã đã dùng.",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "api": "#/definitions/ApiSource",
+                "computed": "#/definitions/ComputedSource",
+                "document": "#/definitions/DocumentSource"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/definitions/DocumentSource"
+              },
+              {
+                "$ref": "#/definitions/ApiSource"
+              },
+              {
+                "$ref": "#/definitions/ComputedSource"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "unit": {
+          "$ref": "#/definitions/Unit"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null khi không mã nào tính được."
+        }
+      },
+      "required": [
+        "metric_id",
+        "label_vi",
+        "value",
+        "unit",
+        "formula",
+        "coverage_pct",
+        "included",
+        "excluded",
+        "sources",
+        "notes"
+      ],
+      "title": "PortfolioMetric",
+      "type": "object"
+    },
+    "PortfolioTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "description": "Ngày tính sổ.",
+          "format": "date",
+          "type": "string"
+        },
+        "cash": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chỉ khi theo dõi tiền mặt."
+        },
+        "cost_value": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "dividend_income": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "dividend_receivable": {
+          "description": "Cổ tức tiền đã qua ngày GDKHQ nhưng chưa nhận.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "holding_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interest_income": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "market_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "null khi có mã chưa có giá (xem missing_prices)."
+        },
+        "missing_prices": {
+          "items": {
+            "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+            "pattern": "^[A-Z0-9]{3,10}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "nav": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị cổ phiếu + cổ tức phải thu (+ tiền mặt nếu theo dõi)."
+        },
+        "net_deposits": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nộp trừ rút; chỉ khi theo dõi tiền mặt."
+        },
+        "other_fees": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "partial": {
+          "default": false,
+          "description": "Có mã đang nắm chưa có giá.",
+          "type": "boolean"
+        },
+        "price_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Phiên giá đóng cửa mới nhất được dùng."
+        },
+        "realized_pl": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "taxes": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "total_pl": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chưa thực hiện + đã thực hiện + cổ tức + lãi tiền gửi − phí khác."
+        },
+        "trading_fees": {
+          "description": "Phí mua/bán (đã nằm trong giá vốn và tiền bán).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "unrealized_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unrealized_pl": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "as_of",
+        "price_date",
+        "holding_count",
+        "cost_value",
+        "market_value",
+        "unrealized_pl",
+        "unrealized_pct",
+        "realized_pl",
+        "dividend_income",
+        "dividend_receivable",
+        "interest_income",
+        "trading_fees",
+        "other_fees",
+        "taxes",
+        "cash",
+        "net_deposits",
+        "nav",
+        "total_pl",
+        "partial",
+        "missing_prices"
+      ],
+      "title": "PortfolioTotals",
+      "type": "object"
+    },
+    "PortfolioView": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregates": {
+          "items": {
+            "$ref": "#/definitions/PortfolioMetric"
+          },
+          "type": "array"
+        },
+        "closed": {
+          "items": {
+            "$ref": "#/definitions/ClosedPosition"
+          },
+          "type": "array"
+        },
+        "holdings": {
+          "items": {
+            "$ref": "#/definitions/Holding"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "portfolio": {
+          "$ref": "#/definitions/Portfolio"
+        },
+        "totals": {
+          "$ref": "#/definitions/PortfolioTotals"
+        },
+        "transaction_count": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "portfolio",
+        "holdings",
+        "closed",
+        "totals",
+        "aggregates",
+        "transaction_count",
+        "notes"
+      ],
+      "title": "PortfolioView",
       "type": "object"
     },
     "PriceBarEOD": {
@@ -3049,6 +4152,181 @@
       "title": "SidecarStatus",
       "type": "object"
     },
+    "StatementCommitRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "accept_rows": {
+          "description": "Các dòng 'mới' người dùng chọn nhập.",
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 20000,
+          "type": "array"
+        },
+        "file_sha256": {
+          "description": "Mã băm từ bước xem trước: file đổi thì không nhập.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "file_sha256",
+        "accept_rows"
+      ],
+      "title": "StatementCommitRequest",
+      "type": "object"
+    },
+    "StatementCommitResult": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "import_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "null khi không có dòng nào được nhập."
+        },
+        "skipped": {
+          "description": "Dòng được chọn nhưng không còn là 'mới'.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "import_id",
+        "added",
+        "skipped"
+      ],
+      "title": "StatementCommitResult",
+      "type": "object"
+    },
+    "StatementParser": {
+      "enum": [
+        "dnse_orders",
+        "dnse_cash",
+        "spinx_csv"
+      ],
+      "title": "StatementParser",
+      "type": "string"
+    },
+    "StatementPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "duplicate_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "error_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file_name": {
+          "type": "string"
+        },
+        "file_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "new_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parser": {
+          "$ref": "#/definitions/StatementParser"
+        },
+        "parser_label": {
+          "type": "string"
+        },
+        "period_end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "period_start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/definitions/ImportRow"
+          },
+          "type": "array"
+        },
+        "skipped_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "parser",
+        "parser_label",
+        "file_name",
+        "file_sha256",
+        "period_start",
+        "period_end",
+        "rows",
+        "new_count",
+        "duplicate_count",
+        "skipped_count",
+        "error_count",
+        "warnings"
+      ],
+      "title": "StatementPreview",
+      "type": "object"
+    },
+    "StatementPreviewRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Đường dẫn tuyệt đối tới file .xlsx/.csv.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "StatementPreviewRequest",
+      "type": "object"
+    },
     "StatementType": {
       "enum": [
         "balance_sheet",
@@ -3695,6 +4973,114 @@
       "title": "ThinkingSummaryPayload",
       "type": "object"
     },
+    "TickerPosition": {
+      "additionalProperties": false,
+      "description": "One portfolio's position in a ticker, for the company screen.",
+      "properties": {
+        "avg_cost": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "cost_value": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "dividend_income": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "market_value": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pending_quantity": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "portfolio_id": {
+          "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+          "pattern": "^pf_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "portfolio_name": {
+          "type": "string"
+        },
+        "price_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quantity": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "realized_pl": {
+          "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "unrealized_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unrealized_pl": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "portfolio_id",
+        "portfolio_name",
+        "quantity",
+        "pending_quantity",
+        "avg_cost",
+        "cost_value",
+        "market_value",
+        "unrealized_pl",
+        "unrealized_pct",
+        "realized_pl",
+        "dividend_income",
+        "price_date"
+      ],
+      "title": "TickerPosition",
+      "type": "object"
+    },
     "ToolCallPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3805,6 +5191,512 @@
       ],
       "title": "ToolResultPayload",
       "type": "object"
+    },
+    "Transaction": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế."
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "ex_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date."
+        },
+        "fee": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND."
+        },
+        "id": {
+          "description": "Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.",
+          "pattern": "^tx_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "import_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "$ref": "#/definitions/TransactionKind"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio_id": {
+          "description": "Mã danh mục: 'pf_' + 16 ký tự hex.",
+          "pattern": "^pf_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân."
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 10000000000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "seq": {
+          "description": "Thứ tự nhập trong cùng ngày.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "settle_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'."
+        },
+        "source": {
+          "$ref": "#/definitions/TransactionSource",
+          "default": "manual"
+        },
+        "tax": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi."
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trade_date": {
+          "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+          "format": "date",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "trade_date",
+        "ex_date",
+        "settle_date",
+        "ticker",
+        "quantity",
+        "price",
+        "amount",
+        "fee",
+        "tax",
+        "note",
+        "id",
+        "portfolio_id",
+        "seq",
+        "source",
+        "import_id",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "Transaction",
+      "type": "object"
+    },
+    "TransactionDraft": {
+      "additionalProperties": false,
+      "description": "A transaction read from a statement, not yet in the ledger (an output model of its own,\nso that :class:`TransactionInput` keeps its input schema).",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế."
+        },
+        "ex_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date."
+        },
+        "fee": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND."
+        },
+        "kind": {
+          "$ref": "#/definitions/TransactionKind"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân."
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 10000000000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settle_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'."
+        },
+        "tax": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi."
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trade_date": {
+          "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+          "format": "date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "trade_date",
+        "ex_date",
+        "settle_date",
+        "ticker",
+        "quantity",
+        "price",
+        "amount",
+        "fee",
+        "tax",
+        "note"
+      ],
+      "title": "TransactionDraft",
+      "type": "object"
+    },
+    "TransactionInput": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế."
+        },
+        "ex_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date."
+        },
+        "fee": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND."
+        },
+        "kind": {
+          "$ref": "#/definitions/TransactionKind"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân."
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 10000000000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settle_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'."
+        },
+        "tax": {
+          "anyOf": [
+            {
+              "description": "Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.",
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi."
+        },
+        "ticker": {
+          "anyOf": [
+            {
+              "description": "Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.",
+              "pattern": "^[A-Z0-9]{3,10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trade_date": {
+          "description": "Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.",
+          "format": "date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "trade_date"
+      ],
+      "title": "TransactionInput",
+      "type": "object"
+    },
+    "TransactionKind": {
+      "enum": [
+        "buy",
+        "sell",
+        "opening",
+        "transfer_out",
+        "dividend_cash",
+        "dividend_stock",
+        "rights",
+        "deposit",
+        "withdraw",
+        "fee",
+        "interest"
+      ],
+      "title": "TransactionKind",
+      "type": "string"
+    },
+    "TransactionSource": {
+      "enum": [
+        "manual",
+        "import"
+      ],
+      "title": "TransactionSource",
+      "type": "string"
     },
     "Unit": {
       "enum": [

@@ -138,6 +138,27 @@ export type MetricCategory =
   | "bank";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ImportRowStatus".
+ */
+export type ImportRowStatus = "new" | "duplicate" | "skipped" | "error";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TransactionKind".
+ */
+export type TransactionKind =
+  | "buy"
+  | "sell"
+  | "opening"
+  | "transfer_out"
+  | "dividend_cash"
+  | "dividend_stock"
+  | "rights"
+  | "deposit"
+  | "withdraw"
+  | "fee"
+  | "interest";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "ReportShareState".
  */
 export type ReportShareState = "not_shared" | "queued" | "shared" | "failed";
@@ -171,6 +192,11 @@ export type SidecarMode = "spawned" | "attached";
 export type SidecarState = "starting" | "ready" | "degraded" | "restarting" | "failed" | "stopped";
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementParser".
+ */
+export type StatementParser = "dnse_orders" | "dnse_cash" | "spinx_csv";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "StepOutcome".
  */
 export type StepOutcome = "ok" | "error";
@@ -189,7 +215,23 @@ export type TeamState = "off" | "online" | "offline" | "expired" | "incompatible
  * via the `definition` "TeamRole".
  */
 export type TeamRole = "admin" | "member" | "reader";
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TransactionSource".
+ */
+export type TransactionSource = "manual" | "import";
 
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "AggregateExclusion".
+ */
+export interface AggregateExclusion {
+  reason: string;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+}
 /**
  * A value fetched from a market-data provider.
  *
@@ -352,6 +394,28 @@ export interface ComputedSource {
   formula_id: string;
   input_fact_ids: string[];
   kind: "computed";
+}
+/**
+ * A ticker no longer held that still counts: realized profit or dividends.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ClosedPosition".
+ */
+export interface ClosedPosition {
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  dividend_income: string;
+  last_date: string;
+  name_vi: string | null;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  realized_pl: string;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -775,67 +839,54 @@ export interface Health {
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "JobProgressPayload".
+ * via the `definition` "Holding".
  */
-export interface JobProgressPayload {
-  current: number;
-  message: string | null;
-  stage: string;
-  total: number | null;
-  type: "job.progress";
-}
-/**
- * Latest stored end-of-day close (no intraday data).
- *
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "LastClose".
- */
-export interface LastClose {
+export interface Holding {
   /**
-   * (close / previous_close - 1) × 100; null nếu thiếu phiên trước.
+   * Giá vốn bình quân, VND/cổ phiếu, đã gồm phí mua.
    */
-  change_pct: number | null;
+  avg_cost: string;
   /**
-   * Giá đóng cửa, VND.
+   * Tổng giá vốn đang nắm, VND.
    */
-  close: string;
-  date: string;
-  previous_close: string | null;
+  cost_value: string;
   /**
-   * @minItems 1
+   * Cổ tức tiền sau thuế đã được hưởng, VND.
    */
-  sources: [
-    DocumentSource | ApiSource | ComputedSource,
-    ...(DocumentSource | ApiSource | ComputedSource)[]
-  ];
-}
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "MarketStatus".
- */
-export interface MarketStatus {
+  dividend_income: string;
+  document_count: number;
+  exchange: Exchange | null;
+  key_metrics: Metric[];
+  last_close: LastClose | null;
+  latest_period: string | null;
   /**
-   * Đã có thông tin xác thực (API key) cho nhà cung cấp.
+   * Số lượng × giá đóng cửa; null khi chưa có giá.
    */
-  configured: boolean;
-  message: string | null;
-  provider: string;
+  market_value: string | null;
+  name_vi: string | null;
+  notes: string[];
   /**
-   * Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ.
+   * Phần chưa về tài khoản (cổ tức cổ phiếu, quyền mua).
    */
-  team: boolean;
-}
-/**
- * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
- * via the `definition` "MessageDeltaPayload".
- */
-export interface MessageDeltaPayload {
+  pending_quantity: number;
   /**
-   * Gom các đoạn của cùng một lượt trả lời (step_id của lượt đó).
+   * Số cổ phiếu được hưởng, gồm phần chờ về.
    */
-  message_id: string | null;
-  text: string;
-  type: "message.delta";
+  quantity: number;
+  /**
+   * Lãi/lỗ đã thực hiện của mã, VND.
+   */
+  realized_pl: string;
+  /**
+   * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  ticker: string;
+  unrealized_pct: number | null;
+  unrealized_pl: string | null;
+  /**
+   * Tỷ trọng theo giá trị; null khi có mã trong danh mục chưa có giá.
+   */
+  weight_pct: number | null;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -872,6 +923,128 @@ export interface Metric {
   value: string | null;
 }
 /**
+ * Latest stored end-of-day close (no intraday data).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "LastClose".
+ */
+export interface LastClose {
+  /**
+   * (close / previous_close - 1) × 100; null nếu thiếu phiên trước.
+   */
+  change_pct: number | null;
+  /**
+   * Giá đóng cửa, VND.
+   */
+  close: string;
+  date: string;
+  previous_close: string | null;
+  /**
+   * @minItems 1
+   */
+  sources: [
+    DocumentSource | ApiSource | ComputedSource,
+    ...(DocumentSource | ApiSource | ComputedSource)[]
+  ];
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "ImportRow".
+ */
+export interface ImportRow {
+  message: string | null;
+  /**
+   * Số dòng trong file (dòng của Excel, hoặc của CSV).
+   */
+  row_no: number;
+  /**
+   * Nội dung dòng trên sao kê, để đối chiếu.
+   */
+  source_text: string | null;
+  status: ImportRowStatus;
+  transaction: TransactionDraft | null;
+}
+/**
+ * A transaction read from a statement, not yet in the ledger (an output model of its own,
+ * so that :class:`TransactionInput` keeps its input schema).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TransactionDraft".
+ */
+export interface TransactionDraft {
+  /**
+   * VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.
+   */
+  amount: string | null;
+  /**
+   * Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.
+   */
+  ex_date: string | null;
+  /**
+   * VND.
+   */
+  fee: string | null;
+  kind: TransactionKind;
+  note: string | null;
+  /**
+   * VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.
+   */
+  price: string | null;
+  quantity: number | null;
+  /**
+   * Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.
+   */
+  settle_date: string | null;
+  /**
+   * VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.
+   */
+  tax: string | null;
+  ticker: string | null;
+  /**
+   * Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.
+   */
+  trade_date: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "JobProgressPayload".
+ */
+export interface JobProgressPayload {
+  current: number;
+  message: string | null;
+  stage: string;
+  total: number | null;
+  type: "job.progress";
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MarketStatus".
+ */
+export interface MarketStatus {
+  /**
+   * Đã có thông tin xác thực (API key) cho nhà cung cấp.
+   */
+  configured: boolean;
+  message: string | null;
+  provider: string;
+  /**
+   * Đã đăng nhập máy chủ nhóm có chia sẻ dữ liệu thị trường: thiếu key thì giá, khối ngoại và hồ sơ vẫn lấy được từ phần thành viên khác đã chia sẻ.
+   */
+  team: boolean;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MessageDeltaPayload".
+ */
+export interface MessageDeltaPayload {
+  /**
+   * Gom các đoạn của cùng một lượt trả lời (step_id của lượt đó).
+   */
+  message_id: string | null;
+  text: string;
+  type: "message.delta";
+}
+/**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "MetricSet".
  */
@@ -882,6 +1055,297 @@ export interface MetricSet {
    * Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
    */
   ticker: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "MonthReturn".
+ */
+export interface MonthReturn {
+  month: string;
+  /**
+   * Tháng không được tính trọn (đầu/cuối khoảng, thiếu giá).
+   */
+  partial: boolean;
+  return_pct: number | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "NavPoint".
+ */
+export interface NavPoint {
+  /**
+   * Mã không có phiên hôm đó, tính theo giá đóng cửa gần nhất trước đó.
+   *
+   * Items: Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  carried: string[];
+  /**
+   * Một phiên có giá đóng cửa.
+   */
+  date: string;
+  /**
+   * Vốn đưa vào danh mục trong phiên (≥ 0).
+   */
+  flow_in: string;
+  /**
+   * Vốn rút ra khỏi danh mục trong phiên (≥ 0).
+   */
+  flow_out: string;
+  /**
+   * Giá trị tài sản ròng cuối phiên; null khi có mã đang nắm chưa có giá.
+   */
+  nav: string | null;
+  /**
+   * Vốn đưa vào trừ vốn rút ra, luỹ kế từ đầu.
+   */
+  net_invested: string;
+  /**
+   * Lợi suất theo thời gian luỹ kế từ đầu khoảng, %.
+   */
+  twr_pct: number | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PerformanceView".
+ */
+export interface PerformanceView {
+  /**
+   * Phiên cuối cùng có giá.
+   */
+  end: string | null;
+  /**
+   * Tổng vốn đưa vào trong khoảng.
+   */
+  flow_in: string;
+  /**
+   * Tổng vốn rút ra trong khoảng.
+   */
+  flow_out: string;
+  /**
+   * Mã thiếu giá ở một số phiên đang nắm.
+   *
+   * Items: Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  missing_prices: string[];
+  months: MonthReturn[];
+  nav_end: string | null;
+  /**
+   * NAV trước khoảng (cuối phiên liền trước); 0 khi bắt đầu từ sổ.
+   */
+  nav_start: string | null;
+  notes: string[];
+  points: NavPoint[];
+  /**
+   * Mã danh mục: 'pf_' + 16 ký tự hex.
+   */
+  portfolio_id: string;
+  /**
+   * NAV cuối − NAV đầu − vốn vào + vốn ra.
+   */
+  profit: string | null;
+  /**
+   * Phiên đầu tiên của chuỗi.
+   */
+  start: string | null;
+  /**
+   * TWR năm hoá; chỉ khi khoảng dài từ một năm.
+   */
+  twr_annualized_pct: number | null;
+  /**
+   * Lợi suất theo thời gian (TWR), %.
+   */
+  twr_pct: number | null;
+  /**
+   * Điểm nên kiểm tra lại trong sổ (sự kiện quyền...).
+   */
+  warnings: string[];
+  /**
+   * Lợi suất theo dòng tiền (XIRR), năm hoá, %.
+   */
+  xirr_pct: number | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "Portfolio".
+ */
+export interface Portfolio {
+  /**
+   * Công ty chứng khoán.
+   */
+  broker: string | null;
+  /**
+   * Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form.
+   */
+  buy_fee_pct: string | null;
+  created_at: string;
+  /**
+   * Mã danh mục: 'pf_' + 16 ký tự hex.
+   */
+  id: string;
+  name: string;
+  /**
+   * Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form.
+   */
+  sell_fee_pct: string | null;
+  /**
+   * Thuế bán (%), chỉ dùng để điền sẵn form.
+   */
+  sell_tax_pct: string | null;
+  /**
+   * Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.
+   */
+  track_cash: boolean;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PortfolioInput".
+ */
+export interface PortfolioInput {
+  /**
+   * Công ty chứng khoán.
+   */
+  broker?: string | null;
+  /**
+   * Tỷ lệ phí mua (%), chỉ dùng để điền sẵn form.
+   */
+  buy_fee_pct?: string | null;
+  name: string;
+  /**
+   * Tỷ lệ phí bán (%), chỉ dùng để điền sẵn form.
+   */
+  sell_fee_pct?: string | null;
+  /**
+   * Thuế bán (%), chỉ dùng để điền sẵn form.
+   */
+  sell_tax_pct?: string | null;
+  /**
+   * Theo dõi tiền mặt: cần nhập cả nộp/rút tiền. Tắt thì danh mục chỉ gồm cổ phiếu.
+   */
+  track_cash?: boolean;
+}
+/**
+ * A fundamental ratio of the whole portfolio, weighted by market value (not a
+ * :class:`Metric`: it has no ticker and no reporting period of its own).
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PortfolioMetric".
+ */
+export interface PortfolioMetric {
+  /**
+   * Phần trăm giá trị danh mục nằm trong phép tính.
+   */
+  coverage_pct: number | null;
+  excluded: AggregateExclusion[];
+  formula: string;
+  /**
+   * Items: Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  included: string[];
+  label_vi: string;
+  /**
+   * Ví dụ 'portfolio.pe_weighted'.
+   */
+  metric_id: string;
+  notes: string[];
+  /**
+   * ComputedSource: input_fact_ids là id các chỉ số của từng mã đã dùng.
+   */
+  sources: (DocumentSource | ApiSource | ComputedSource)[];
+  unit: Unit;
+  /**
+   * null khi không mã nào tính được.
+   */
+  value: string | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PortfolioTotals".
+ */
+export interface PortfolioTotals {
+  /**
+   * Ngày tính sổ.
+   */
+  as_of: string;
+  /**
+   * Chỉ khi theo dõi tiền mặt.
+   */
+  cash: string | null;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  cost_value: string;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  dividend_income: string;
+  /**
+   * Cổ tức tiền đã qua ngày GDKHQ nhưng chưa nhận.
+   */
+  dividend_receivable: string;
+  holding_count: number;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  interest_income: string;
+  /**
+   * null khi có mã chưa có giá (xem missing_prices).
+   */
+  market_value: string | null;
+  /**
+   * Items: Mã chứng khoán viết hoa, ví dụ FPT, HPG, VCB.
+   */
+  missing_prices: string[];
+  /**
+   * Giá trị cổ phiếu + cổ tức phải thu (+ tiền mặt nếu theo dõi).
+   */
+  nav: string | null;
+  /**
+   * Nộp trừ rút; chỉ khi theo dõi tiền mặt.
+   */
+  net_deposits: string | null;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  other_fees: string;
+  /**
+   * Có mã đang nắm chưa có giá.
+   */
+  partial: boolean;
+  /**
+   * Phiên giá đóng cửa mới nhất được dùng.
+   */
+  price_date: string | null;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  realized_pl: string;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  taxes: string;
+  /**
+   * Chưa thực hiện + đã thực hiện + cổ tức + lãi tiền gửi − phí khác.
+   */
+  total_pl: string | null;
+  /**
+   * Phí mua/bán (đã nằm trong giá vốn và tiền bán).
+   */
+  trading_fees: string;
+  unrealized_pct: number | null;
+  unrealized_pl: string | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "PortfolioView".
+ */
+export interface PortfolioView {
+  aggregates: PortfolioMetric[];
+  closed: ClosedPosition[];
+  holdings: Holding[];
+  notes: string[];
+  portfolio: Portfolio;
+  totals: PortfolioTotals;
+  transaction_count: number;
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
@@ -1171,6 +1635,66 @@ export interface SidecarStatus {
 }
 /**
  * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementCommitRequest".
+ */
+export interface StatementCommitRequest {
+  /**
+   * Các dòng 'mới' người dùng chọn nhập.
+   *
+   * @maxItems 20000
+   */
+  accept_rows: number[];
+  /**
+   * Mã băm từ bước xem trước: file đổi thì không nhập.
+   */
+  file_sha256: string;
+  path: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementCommitResult".
+ */
+export interface StatementCommitResult {
+  added: number;
+  /**
+   * null khi không có dòng nào được nhập.
+   */
+  import_id: string | null;
+  /**
+   * Dòng được chọn nhưng không còn là 'mới'.
+   */
+  skipped: number;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementPreview".
+ */
+export interface StatementPreview {
+  duplicate_count: number;
+  error_count: number;
+  file_name: string;
+  file_sha256: string;
+  new_count: number;
+  parser: StatementParser;
+  parser_label: string;
+  period_end: string | null;
+  period_start: string | null;
+  rows: ImportRow[];
+  skipped_count: number;
+  warnings: string[];
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "StatementPreviewRequest".
+ */
+export interface StatementPreviewRequest {
+  /**
+   * Đường dẫn tuyệt đối tới file .xlsx/.csv.
+   */
+  path: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
  * via the `definition` "StepCompletedPayload".
  */
 export interface StepCompletedPayload {
@@ -1411,6 +1935,133 @@ export interface TeamSyncResult {
    * Tài liệu được thay số liệu mới hơn.
    */
   updated: number;
+}
+/**
+ * One portfolio's position in a ticker, for the company screen.
+ *
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TickerPosition".
+ */
+export interface TickerPosition {
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  avg_cost: string;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  cost_value: string;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  dividend_income: string;
+  market_value: string | null;
+  pending_quantity: number;
+  /**
+   * Mã danh mục: 'pf_' + 16 ký tự hex.
+   */
+  portfolio_id: string;
+  portfolio_name: string;
+  price_date: string | null;
+  quantity: number;
+  /**
+   * Số thập phân dạng chuỗi, không dùng ký hiệu mũ. Tiền tệ luôn tính bằng VND.
+   */
+  realized_pl: string;
+  unrealized_pct: number | null;
+  unrealized_pl: string | null;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "Transaction".
+ */
+export interface Transaction {
+  /**
+   * VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.
+   */
+  amount: string | null;
+  created_at: string;
+  /**
+   * Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.
+   */
+  ex_date: string | null;
+  /**
+   * VND.
+   */
+  fee: string | null;
+  /**
+   * Mã giao dịch trong sổ: 'tx_' + 16 ký tự hex.
+   */
+  id: string;
+  import_id: string | null;
+  kind: TransactionKind;
+  note: string | null;
+  /**
+   * Mã danh mục: 'pf_' + 16 ký tự hex.
+   */
+  portfolio_id: string;
+  /**
+   * VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.
+   */
+  price: string | null;
+  quantity: number | null;
+  /**
+   * Thứ tự nhập trong cùng ngày.
+   */
+  seq: number;
+  /**
+   * Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.
+   */
+  settle_date: string | null;
+  source: TransactionSource;
+  /**
+   * VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.
+   */
+  tax: string | null;
+  ticker: string | null;
+  /**
+   * Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.
+   */
+  trade_date: string;
+  updated_at: string;
+}
+/**
+ * This interface was referenced by `SpinxContractsRoot`'s JSON-Schema
+ * via the `definition` "TransactionInput".
+ */
+export interface TransactionInput {
+  /**
+   * VND. Cổ tức tiền: số trước thuế; nếu chỉ biết số thực nhận thì nhập số đó và để trống thuế.
+   */
+  amount?: string | null;
+  /**
+   * Ngày GDKHQ của cổ tức hoặc quyền mua; bỏ trống thì coi như trade_date.
+   */
+  ex_date?: string | null;
+  /**
+   * VND.
+   */
+  fee?: string | null;
+  kind: TransactionKind;
+  note?: string | null;
+  /**
+   * VND/cổ phiếu. Số dư đầu kỳ: giá vốn bình quân.
+   */
+  price?: string | null;
+  quantity?: number | null;
+  /**
+   * Quyền mua: ngày cổ phiếu về tài khoản; trước đó là 'chờ về'.
+   */
+  settle_date?: string | null;
+  /**
+   * VND: thuế bán, hoặc thuế đã khấu trừ của cổ tức/lãi.
+   */
+  tax?: string | null;
+  ticker?: string | null;
+  /**
+   * Ngày khớp lệnh / ngày thực hiện. Cổ tức: ngày nhận tiền hoặc ngày cổ phiếu về. Quyền mua: ngày nộp tiền.
+   */
+  trade_date: string;
 }
 /**
  * Point-in-time valuation multiples, all computed by the analytics engine.

@@ -557,6 +557,14 @@ textarea {
 .card--flush {
   padding: 0;
 }
+.card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 12px 4px;
+}
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -653,8 +661,20 @@ textarea {
   color: var(--warn);
 }
 .status-tag--conflict,
-.status-tag--missing {
+.status-tag--missing,
+.status-tag--import-error {
   color: var(--danger);
+}
+.status-tag--import-new {
+  color: var(--ok);
+}
+.status-tag--import-duplicate,
+.status-tag--import-skipped {
+  color: var(--muted);
+}
+.import-table {
+  max-height: 420px;
+  overflow: auto;
 }
 
 /* ---------------------------------------------------------------- tables */
@@ -848,6 +868,64 @@ textarea {
 .tile__sub {
   color: var(--muted);
   font-size: 11px;
+}
+
+/* ---------------------------------------------------------------- forms in cards (portfolio) */
+
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.form-card__title {
+  font-size: 14px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.form-grid .field--ticker {
+  width: auto;
+}
+.form-grid .field--grow {
+  grid-column: span 2;
+}
+.form-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.form-card__danger {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.helper__label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.section-title {
+  font-size: 14px;
+}
+.row-note.up {
+  color: var(--up);
+}
+.row-note.down {
+  color: var(--down);
 }
 
 /* ---------------------------------------------------------------- charts */

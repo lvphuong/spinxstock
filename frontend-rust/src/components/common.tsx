@@ -140,6 +140,11 @@ export function StatusTag({ status }: { status: string }) {
     unverified: "Chưa kiểm",
     conflict: "Lệch",
     missing: "Thiếu",
+    // statement import (portfolio)
+    "import-new": "Mới",
+    "import-duplicate": "Trùng",
+    "import-skipped": "Bỏ qua",
+    "import-error": "Lỗi",
   };
   return <span className={`status-tag status-tag--${status}`}>{label[status] ?? status}</span>;
 }

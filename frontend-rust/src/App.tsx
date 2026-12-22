@@ -7,6 +7,7 @@ import { useAnalysisRun } from "./features/analysis/runStore";
 import { CompanyView } from "./features/company/CompanyView";
 import { DocumentsView } from "./features/documents/DocumentsView";
 import { useJobs } from "./features/documents/jobs";
+import { PortfolioScreen } from "./features/portfolio/PortfolioScreen";
 import { SettingsView } from "./features/settings/SettingsView";
 import { isBackendUsable, useSidecarStore } from "./features/system/sidecarStore";
 import { SidecarBadge } from "./features/system/SidecarBadge";
@@ -17,6 +18,7 @@ import { useCitation, useNav, type Screen } from "./state/nav";
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: "watchlist", label: "Watchlist" },
+  { id: "portfolio", label: "Danh mục" },
   { id: "company", label: "Doanh nghiệp" },
   { id: "documents", label: "Tài liệu" },
   { id: "analysis", label: "Phân tích AI" },
@@ -92,6 +94,7 @@ export default function App() {
         </header>
         <main className="content">
           {screen === "watchlist" && <WatchlistView />}
+          {screen === "portfolio" && <PortfolioScreen />}
           {screen === "company" && <CompanyView />}
           {screen === "documents" && <DocumentsView />}
           {screen === "analysis" && <AnalysisView />}
